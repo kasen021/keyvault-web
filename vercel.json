@@ -12,6 +12,18 @@
   ],
   "routes": [
     {
+      "src": "/api/rare-slots",
+      "dest": "/api/rare-slots.js"
+    },
+    {
+      "src": "/api/whisper-group",
+      "dest": "/api/whisper-group.js"
+    },
+    {
+      "src": "/api/whisper-address",
+      "dest": "/api/whisper-address.js"
+    },
+    {
       "src": "/whisper",
       "dest": "/public/whisper.html"
     },
