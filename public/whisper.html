@@ -50,15 +50,10 @@ input:focus,textarea:focus{outline:none;border-color:var(--p)}
       <div style="color:var(--m);font-size:.82rem">Powered by SAI-288 Ratchet</div>
     </div>
     <div class="card" style="margin-bottom:1rem">
-      <div style="font-size:.8rem;color:var(--m);margin-bottom:.5rem">Your Key Vault address</div>
-      <input id="auth-addr" type="text" placeholder="KV160A2A3E...">
-      <div style="margin-top:.5rem">
-        <select id="auth-keytype" style="margin-top:.5rem">
-          <option value="odd">Odd Key</option>
-          <option value="even">Even Key</option>
-        </select>
-      </div>
-      <button class="btn bp" style="width:100%;margin-top:.75rem" onclick="authContinue()">Continue</button>
+      <div style="font-size:.8rem;color:var(--m);margin-bottom:.5rem">Your identity</div>
+      <input id="auth-identity" type="text" placeholder="Name, number, or anything only you know">
+      <div style="font-size:.72rem;color:var(--m);margin-top:.4rem;margin-bottom:.5rem">Address is generated from your identity using SAI-288 Ratchet. Never share it.</div>
+      <button class="btn bp" style="width:100%;margin-top:.25rem" onclick="authContinue()">Generate Address & Continue</button>
     </div>
     <div id="auth-msg" style="font-size:.8rem;text-align:center;color:var(--m)"></div>
 
@@ -172,14 +167,27 @@ function show(id) {
   document.getElementById(id).classList.add('active');
 }
 
-function authContinue() {
-  const addr = document.getElementById('auth-addr').value.trim();
-  if (!addr || !addr.startsWith('KV')) {
-    document.getElementById('auth-msg').textContent = 'Enter a valid Key Vault address.';
+async function authContinue() {
+  const identity = document.getElementById('auth-identity').value.trim();
+  if (!identity || identity.length < 3) {
+    document.getElementById('auth-msg').textContent = 'Enter your identity (min 3 characters).';
     return;
   }
-  currentAddr = addr;
-  currentKeyType = document.getElementById('auth-keytype').value;
+  document.getElementById('auth-msg').textContent = 'Generating address...';
+  try {
+    const res = await fetch('/api/whisper-address', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ identity })
+    });
+    const d = await res.json();
+    if (!d.success) { document.getElementById('auth-msg').textContent = d.error || 'Failed.'; return; }
+    currentAddr = d.address;
+    document.getElementById('auth-msg').textContent = 'Address: ' + d.address.slice(0,14) + '...' + d.address.slice(-6);
+  } catch(e) {
+    document.getElementById('auth-msg').textContent = 'Failed to connect.';
+    return;
+  }
 
   if (inviteCode) {
     document.getElementById('invite-section').style.display = 'block';
