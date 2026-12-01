@@ -1,15 +1,12 @@
 import { sai288Odd, sai288Even, toHex } from './sai288.js';
+import { randomBytes } from 'crypto';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
-  const { identity } = req.body;
-  if (!identity || identity.length < 3) return res.status(400).json({ error: 'Identity too short.' });
 
-  const encoder = new TextEncoder();
-  const msg = encoder.encode(identity);
-  const seed = new Uint8Array(36);
-  for (let i = 0; i < msg.length && i < 36; i++) seed[i] = msg[i];
   const timestamp = Date.now();
+  const seed = new Uint8Array(randomBytes(36));
+  const msg = new Uint8Array(randomBytes(36));
 
   let result = sai288Odd(msg, seed, timestamp);
   let keyType = 'odd';
@@ -17,8 +14,10 @@ export default async function handler(req, res) {
     result = sai288Even(msg, seed, timestamp);
     keyType = 'even';
   }
-  if (!result) return res.status(500).json({ error: 'Failed to generate address. Try different identity.' });
+  if (!result) return res.status(500).json({ error: 'Failed to generate address. Try again.' });
 
   const address = 'KV' + toHex(result);
-  return res.status(200).json({ success: true, address, keyType });
+  const anchorHex = toHex(seed);
+
+  return res.status(200).json({ success: true, address, keyType, anchor: anchorHex });
 }
