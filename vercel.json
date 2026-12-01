@@ -12,6 +12,10 @@
   ],
   "routes": [
     {
+      "src": "/whisper",
+      "dest": "/public/whisper.html"
+    },
+    {
       "src": "/vault3",
       "dest": "/public/vault3.html"
     },
