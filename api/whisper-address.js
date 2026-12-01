@@ -16,7 +16,7 @@ export default async function handler(req, res) {
   }
   if (!result) return res.status(500).json({ error: 'Failed to generate address. Try again.' });
 
-  const address = 'KV' + toHex(result);
+  const address = toHex(result);
   const anchorHex = toHex(seed);
 
   return res.status(200).json({ success: true, address, keyType, anchor: anchorHex });
