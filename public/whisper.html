@@ -161,7 +161,7 @@ input:focus,textarea:focus{outline:none;border-color:var(--p)}
 </div>
 
 <script>
-let currentAddr = '';
+let currentAddr = localStorage.getItem('wg_addr') || '';
 let currentKeyType = 'odd';
 let currentGroup = null;
 let pollTimer = null;
@@ -170,6 +170,14 @@ let inviteCode = null;
 const params = new URLSearchParams(location.search);
 if (params.get('invite')) {
   inviteCode = params.get('invite');
+}
+
+if (currentAddr && !inviteCode) {
+  document.addEventListener('DOMContentLoaded', function() {
+    document.getElementById('home-addr').textContent = currentAddr;
+    loadMyGroups();
+    show('screen-home');
+  });
 }
 
 function show(id) {
@@ -188,6 +196,9 @@ async function authContinue() {
     const d = await res.json();
     if (!d.success) { document.getElementById('auth-msg').textContent = d.error || 'Failed.'; return; }
     currentAddr = d.address;
+    localStorage.setItem('wg_addr', d.address);
+    localStorage.setItem('wg_anchor', d.anchor);
+    localStorage.setItem('wg_keytype', d.keyType);
     document.getElementById('auth-msg').textContent = 'Address: ' + d.address.slice(0,14) + '...' + d.address.slice(-6);
   } catch(e) {
     document.getElementById('auth-msg').textContent = 'Failed to connect.';
