@@ -178,6 +178,11 @@ if (currentAddr && !inviteCode) {
     loadMyGroups();
     show('screen-home');
   });
+  if (document.readyState !== 'loading') {
+    document.getElementById('home-addr').textContent = currentAddr;
+    loadMyGroups();
+    show('screen-home');
+  }
 }
 
 function show(id) {
@@ -205,15 +210,18 @@ async function authContinue() {
     return;
   }
 
+  await authContinueFinish();
+}
+
+async function authContinueFinish() {
   if (inviteCode) {
     document.getElementById('invite-section').style.display = 'block';
     document.getElementById('invite-info').textContent = 'Invite code: ' + inviteCode;
     document.getElementById('auth-msg').textContent = '';
     return;
   }
-
   document.getElementById('home-addr').textContent = currentAddr;
-  loadMyGroups();
+  await loadMyGroups();
   show('screen-home');
 }
 
