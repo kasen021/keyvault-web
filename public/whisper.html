@@ -74,13 +74,26 @@ input:focus,textarea:focus{outline:none;border-color:var(--p)}
 
     <div id="create-section" style="display:none" class="card">
       <div style="font-weight:500;margin-bottom:.75rem">Create Group</div>
-      <input id="create-name" type="text" placeholder="Group name" style="margin-bottom:.5rem">
-      <input id="create-txid" type="text" placeholder="TXID setelah bayar" style="margin-bottom:.5rem">
-      <div style="font-size:.75rem;color:var(--m);margin-bottom:.5rem">Bayar ke: <span style="color:var(--p);font-family:monospace">12EDhTKuQY5yarNA3SJHtL9NmRiAEMZwA3</span></div>
+      <input id="create-name" type="text" placeholder="Group name" style="margin-bottom:.75rem">
+      <div id="pkg-selector" style="display:flex;gap:.5rem;margin-bottom:.75rem">
+        <div id="pkg-basic" onclick="selectPkg('basic')" style="flex:1;border:2px solid var(--p);border-radius:8px;padding:.6rem;cursor:pointer;text-align:center">
+          <div style="font-weight:600;font-size:.85rem">Basic</div>
+          <div style="font-size:.72rem;color:var(--g)">Rp70,000</div>
+          <div style="font-size:.68rem;color:var(--m)">3GB · max 3 orang</div>
+        </div>
+        <div id="pkg-pro" onclick="selectPkg('pro')" style="flex:1;border:1px solid var(--b);border-radius:8px;padding:.6rem;cursor:pointer;text-align:center">
+          <div style="font-weight:600;font-size:.85rem">Pro</div>
+          <div style="font-size:.72rem;color:var(--gold)">Rp700,000</div>
+          <div style="font-size:.68rem;color:var(--m)">7GB · max 10 orang</div>
+        </div>
+      </div>
+      <div id="txid-section">
+        <div style="font-size:.75rem;color:var(--m);margin-bottom:.4rem">Bayar ke: <span style="color:var(--p);font-family:monospace;font-size:.68rem">12EDhTKuQY5yarNA3SJHtL9NmRiAEMZwA3</span></div>
+        <input id="create-txid" type="text" placeholder="TXID setelah bayar" style="margin-bottom:.5rem">
+      </div>
       <button class="btn bp" style="width:100%" onclick="createGroup()">Buat Grup</button>
       <div id="create-msg" style="font-size:.8rem;margin-top:.5rem"></div>
     </div>
-
     <div id="groups-list" style="margin-top:1rem"></div>
     <div id="home-msg" style="font-size:.8rem;color:var(--m);text-align:center;margin-top:1rem"></div>
   </div>
@@ -210,7 +223,35 @@ function showCreate() {
   s.style.display = s.style.display === 'none' ? 'block' : 'none';
 }
 
+let selectedPkg = 'basic';
+function selectPkg(pkg) {
+  selectedPkg = pkg;
+  document.getElementById('pkg-basic').style.border = pkg === 'basic' ? '2px solid var(--p)' : '1px solid var(--b)';
+  document.getElementById('pkg-pro').style.border = pkg === 'pro' ? '2px solid var(--gold)' : '1px solid var(--b)';
+}
+
+function isOwner() {
+  return currentAddr && currentAddr === localStorage.getItem('wg_addr');
+}
+
 async function createGroup() {
+  const name = document.getElementById('create-name').value.trim() || 'Whisper Group';
+  const msg = document.getElementById('create-msg');
+  if (isOwner()) {
+    msg.style.color = 'var(--m)';
+    msg.textContent = 'Membuat grup...';
+    const res = await api('create_owner', { name, keyType: localStorage.getItem('wg_keytype') || 'odd' });
+    if (res.success) {
+      msg.style.color = 'var(--g)';
+      msg.textContent = 'Grup dibuat! Link: ' + res.inviteLink;
+      await loadMyGroups();
+      document.getElementById('create-section').style.display = 'none';
+    } else {
+      msg.style.color = '#ef4444';
+      msg.textContent = res.error || 'Gagal.';
+    }
+    return;
+  }
   const name = document.getElementById('create-name').value.trim() || 'Whisper Group';
   const txid = document.getElementById('create-txid').value.trim();
   const msg = document.getElementById('create-msg');
