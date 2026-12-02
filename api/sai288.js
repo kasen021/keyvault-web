@@ -331,3 +331,46 @@ export function sai288Even(msg, seed, timestamp) {
 export function toHex(d) {
   return Array.from(d).map(b => b.toString(16).padStart(2,'0')).join('').toUpperCase();
 }
+
+export function sai288Bare(msg) {
+  const seed = new Uint8Array(36);
+  const st = ratchetNew(seed, 0);
+  st.in_tx = 1n;
+  const result = ratchetAdvance(st, msg);
+  if (!result) return new Uint8Array(36);
+  return result;
+}
+
+export function hexDecode(s) {
+  const t = s.trim();
+  const b = t.split('');
+  const v = [];
+  let i = 0;
+  while (i + 1 < b.length) {
+    const hi = parseInt(b[i], 16);
+    const lo = parseInt(b[i+1], 16);
+    if (isNaN(hi) || isNaN(lo)) { i += 2; continue; }
+    v.push((hi << 4) | lo);
+    i += 2;
+  }
+  return new Uint8Array(v);
+}
+
+export function ratchetLinkChecked(chain, anchors) {
+  if (!anchors || anchors.length === 0) return null;
+  const seed = new Uint8Array(36);
+  const st = ratchetNew(seed, 0);
+  st.in_tx = 1n;
+  const totalLen = 36 * (anchors.length + 1);
+  const input = new Uint8Array(totalLen);
+  let offset = 0;
+  let i = 0;
+  while (i < 36) { input[offset] = chain[i]; offset++; i++; }
+  let j = 0;
+  while (j < anchors.length) {
+    let k = 0;
+    while (k < 36) { input[offset] = anchors[j][k]; offset++; k++; }
+    j++;
+  }
+  return ratchetAdvance(st, input);
+}
