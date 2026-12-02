@@ -6,9 +6,9 @@ const redis = new Redis({
 });
 
 const PACKAGES = {
-  basic: { price: 70000, storage: 3221225472, maxMembers: 3 },
-  pro: { price: 700000, storage: 7516192768, maxMembers: 10 },
-  storage_add: { price: 150000, storage: 7516192768 },
+  basic: { price: 70000, storage: 3221225472, maxMembers: 3, dm: false },
+  pro: { price: 700000, storage: 7516192768, maxMembers: 10, dm: true },
+  storage_add: { price: 700000, storage: 7516192768 },
 };
 
 const BTC_ADDR = '12EDhTKuQY5yarNA3SJHtL9NmRiAEMZwA3';
