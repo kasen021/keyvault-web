@@ -6,3 +6,5 @@ data.json
 
 .keyvault-v2/
 public/index.html.before-security-v2
+.vercel
+.env*

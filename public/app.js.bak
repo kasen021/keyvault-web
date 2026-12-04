@@ -22,7 +22,7 @@ function b32(bytes) {
 
 const CATS = {
   enc: {
-    title: 'Encryption', icon: '🔒', blurb: 'Mengunci data supaya hanya kamu yang bisa membukanya.',
+    title: 'Enkripsi', icon: '🔒', blurb: 'Mengunci data supaya hanya kamu yang bisa membukanya.',
     effect: 'Efek Mode ON: DNS aman (DoH) pribadi aktif dengan token rahasia, dan berjalan terus walau website ditutup setelah alamat DNS dipasang di browser atau iPhone. Serpent-256, ARIA-256-GCM, dan CAST-256 juga menambah lapisan enkripsi pada private key di perangkat ini. Tombol ON tidak mengenkripsi aplikasi sosial media atau website lain. Pilih berapa pun, tanpa batas.',
     items: [
       { id: 'x448', name: 'X448', ready: true, desc: 'Kunci modern (Curve448) untuk membungkus kunci file yang kamu enkripsi di halaman ini.', ex: 'Pilih ini untuk mengenkripsi file milikmu. Tidak mengenkripsi lalu lintas website atau aplikasi lain.' },
@@ -41,7 +41,7 @@ const CATS = {
     ]
   },
   sig: {
-    title: 'Digital Signature', icon: '✍️', blurb: 'Bukti bahwa dokumen ini ditandatangani oleh kamu.',
+    title: 'Tanda Tangan Digital', icon: '✍️', blurb: 'Bukti bahwa dokumen ini ditandatangani oleh kamu.',
     effect: 'Efek Mode ON: dokumen ditandatangani dengan semua algoritma yang aktif (tanda tangan ganda), dan verifikasi mewajibkan semuanya sah. DNS aman ikut aktif.',
     items: [
       { id: 'ed448', name: 'Goldilocks / Curve448 (Ed448)', ready: true, desc: 'Tanda tangan dengan kurva Goldilocks, tingkat keamanan tinggi.', ex: 'Upload surat perjanjian, kamu mendapat bukti tanda tangan yang tidak bisa dipalsukan orang lain.' },
@@ -49,7 +49,12 @@ const CATS = {
       { id: 'schnorr', name: 'Schnorr', ready: true, desc: 'Tanda tangan ringkas dan cepat diperiksa.', ex: 'Menandatangani banyak dokumen sekaligus dengan bukti yang ringan.' }
     ]
   },
-  };
+  combo: {
+    title: 'Kombinasi Crypto', icon: '🧩', blurb: 'Pilih satu dari tiap kategori, lalu Key Vault milikmu dirakit otomatis.',
+    effect: 'Efek Mode ON: DNS aman (DoH) pribadi aktif.',
+    items: [{ id: 'combo', name: 'Key Vault Kombinasi', ready: true, desc: 'Gabungan satu enkripsi, satu hashing, satu tanda tangan digital dalam satu alur.', ex: 'Masukkan banyak dokumen kapan saja: dihash, ditandatangani, lalu dienkripsi. Mode ON mengaktifkan DNS terenkripsi untuk berinternet lebih aman.' }]
+  }
+};
 const sel = { enc: 'x448', hash: 'sha256', sig: 'ed448' };
 
 const K_VAULT = 'kv.vault2', K_LEGACY = 'kv.vault', K_MODES = 'kv.modes', K_SERVERS = 'kv.servers';
@@ -74,9 +79,8 @@ function bump(kind, n = 1) {
 
 // ---------- Vault: private key dilindungi kata sandi ----------
 async function storeVault() {
-  const header = { v: 3, addr: vault.addr, salt: hex(vaultMeta.salt), iter: vaultMeta.iter, layers: cascadeLayers(), updatedAt: Date.now() };
+  const header = { v: 2, addr: vault.addr, salt: hex(vaultMeta.salt), iter: vaultMeta.iter, layers: cascadeLayers() };
   localStorage.setItem(K_VAULT, JSON.stringify(await sealVault(vault, master, header)));
-  if (serverOk) await syncVaultToServer();
 }
 async function loadAuthKey() {
   authKey = await crypto.subtle.importKey('jwk', vault.p256, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
@@ -101,7 +105,7 @@ async function createVault(pass) {
     ed: hex(edPriv), edPub: hex(edPub),
     x: hex(x448.utils.randomPrivateKey()), sp: hex(secp256k1.utils.randomPrivateKey()),
     rsa: await crypto.subtle.exportKey('jwk', pair.privateKey), rsaPub: await crypto.subtle.exportKey('jwk', pair.publicKey),
-    p256: auth.p256, p256pub: hex(auth.p256pub), files: []
+    p256: auth.p256, p256pub: hex(auth.p256pub)
   };
   await protect(pass);
 }
@@ -109,7 +113,7 @@ async function migrateLegacy(pass) {
   const old = JSON.parse(localStorage.getItem(K_LEGACY));
   const edPub = ed448.getPublicKey(unhex(old.ed));
   const auth = await newAuthKeys();
-  vault = { ...old, edPub: hex(edPub), p256: auth.p256, p256pub: hex(auth.p256pub), addr: b32(sha256(cat(edPub, auth.p256pub))).slice(0, 26), files: [] };
+  vault = { ...old, edPub: hex(edPub), p256: auth.p256, p256pub: hex(auth.p256pub), addr: b32(sha256(cat(edPub, auth.p256pub))).slice(0, 26) };
   await protect(pass);
   localStorage.removeItem(K_LEGACY);
 }
@@ -120,7 +124,6 @@ async function unlockVault(pass) {
   const m = await deriveMaster(pass, salt, header.iter);
   try { vault = await openVault(stored, m); } catch { throw new Error('Kata sandi salah atau data vault rusak'); }
   master = m; vaultMeta = { salt, iter: header.iter };
-  if (!Array.isArray(vault.files)) vault.files = [];
   await loadAuthKey();
 }
 
@@ -265,8 +268,7 @@ async function signFile(file, algos, hashAlgo = 'sha256') {
   return h;
 }
 
-// Backend otomatis untuk seluruh domain frontend; pengguna tidak perlu memasukkan URL/DNS sendiri.
-const DEFAULT_SERVER = 'https://keyvault-web.aste53347.workers.dev';
+const DEFAULT_SERVER = location.hostname.endsWith('github.io') ? 'https://keyvault-web.aste53347.workers.dev' : '';
 const userServers = () => JSON.parse(localStorage.getItem(K_SERVERS) || '[]');
 const serverList = () => [...new Set([DEFAULT_SERVER, ...userServers()])];
 let base = DEFAULT_SERVER, serverOk = false, clockOffset = 0, srvInfo = null, loopTimer = null;
@@ -275,7 +277,7 @@ async function probe(s) {
   const t0 = performance.now();
   const r = await fetch(s + '/api/health', { cache: 'no-store', signal: AbortSignal.timeout(6000) });
   const j = await r.json();
-  if (!r.ok || j.nama !== 'Key Vault API' || !j.kv || Number(j.versi) < 3) throw new Error('Backend Key Vault V3 belum aktif');
+  if (!r.ok || j.nama !== 'Key Vault API' || !j.kv) throw new Error('Bukan server Key Vault');
   const ms = Math.round(performance.now() - t0);
   return { s, ms, colo: j.colo, offset: j.waktu - (Date.now() - ms / 2) };
 }
@@ -303,9 +305,9 @@ async function authHeaders(method, path, text) {
   const sig = new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, authKey, msg));
   return { 'x-kv-ed': vault.edPub, 'x-kv-p256': vault.p256pub, 'x-kv-ts': String(ts), 'x-kv-sig': hex(sig) };
 }
-async function api(path, body, auth = false, methodOverride = null) {
+async function api(path, body, auth = false) {
   try {
-    const method = methodOverride || (body ? 'POST' : 'GET');
+    const method = body ? 'POST' : 'GET';
     const text = body ? JSON.stringify(body) : '';
     const headers = body ? { 'content-type': 'application/json' } : {};
     if (auth) Object.assign(headers, await authHeaders(method, path, text));
@@ -315,242 +317,11 @@ async function api(path, body, auth = false, methodOverride = null) {
     return { ok: false, status: 0, data: { error: 'Server tidak terjangkau' } };
   }
 }
-async function syncVaultToServer() {
-  if (!serverOk || !vault) return false;
-  const raw = localStorage.getItem(K_VAULT);
-  if (!raw) return false;
-  let encryptedVault;
-  try { encryptedVault = JSON.parse(raw); } catch { return false; }
-  const result = await api('/api/vault', { vault: encryptedVault }, true, 'PUT');
-  if (!result.ok) {
-    console.warn('Key Vault encrypted sync failed:', result.data.error || result.status);
-    return false;
-  }
-  return true;
-}
-
-async function fetchRemoteVault(address) {
-  const endpoint = (base || DEFAULT_SERVER) + '/api/vault?addr=' + encodeURIComponent(address);
-  const response = await fetch(endpoint, { cache: 'no-store', signal: AbortSignal.timeout(12000) });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok || !data.vault) throw new Error(data.error || 'Vault tidak ditemukan di backend.');
-  const header = JSON.parse(data.vault.h);
-  if (header.addr !== address || !/^[a-z2-7]{26}$/.test(address)) throw new Error('Alamat tidak cocok dengan data vault.');
-  localStorage.setItem(K_VAULT, JSON.stringify(data.vault));
-  return true;
-}
-
-const PERSONAL_VAULT_LIMIT = 90 * 1024 * 1024;
-let uploadWindowUntil = 0;
-let uploadWindowTimer = null;
-let personalVaultBusy = false;
-
-function personalVaultStatus(message, error = false) {
-  const node = document.getElementById('personal-vault-status');
-  if (node) {
-    node.textContent = message;
-    node.className = error ? 'small text-danger mt-2' : 'small text-secondary mt-2';
-  }
-}
-function renderPersonalVault() {
-  const box = document.getElementById('personal-vault-files');
-  if (!box || !vault) return;
-  box.replaceChildren();
-  const files = [...(vault.files || [])].sort((a, b) => b.createdAt - a.createdAt);
-  if (!files.length) {
-    box.textContent = 'No files stored yet.';
-    return;
-  }
-  for (const item of files) {
-    const row = document.createElement('div');
-    row.className = 'd-flex flex-wrap align-items-center justify-content-between gap-2 border-top border-secondary py-2';
-    const details = document.createElement('div');
-    details.className = 'me-auto';
-    const name = document.createElement('div');
-    name.className = 'small fw-semibold';
-    name.textContent = item.name;
-    const meta = document.createElement('div');
-    meta.className = 'small text-secondary';
-    meta.textContent = fmtBytes(item.size) + ' · ' + new Date(item.createdAt).toLocaleString();
-    details.append(name, meta);
-    const download = document.createElement('button');
-    download.className = 'btn btn-sm btn-outline-info';
-    download.textContent = 'Dekripsi';
-    download.disabled = personalVaultBusy;
-    download.onclick = () => retrievePersonalFile(item);
-    const remove = document.createElement('button');
-    remove.className = 'btn btn-sm btn-outline-danger';
-    remove.textContent = 'Hapus';
-    remove.disabled = personalVaultBusy;
-    remove.onclick = () => deletePersonalFile(item);
-    row.append(details, download, remove);
-    box.append(row);
-  }
-}
-function updateUploadWindow() {
-  const remaining = Math.max(0, Math.ceil((uploadWindowUntil - Date.now()) / 1000));
-  const timer = document.getElementById('personal-vault-timer');
-  const picker = document.getElementById('personal-vault-input');
-  const open = document.getElementById('personal-vault-open');
-  if (timer) timer.textContent = remaining ? 'Upload session active · ' + remaining + ' sec' : 'Upload session closed';
-  if (picker) picker.disabled = !remaining || personalVaultBusy;
-  if (open) open.disabled = Boolean(remaining) || personalVaultBusy;
-  if (!remaining && uploadWindowTimer) {
-    clearInterval(uploadWindowTimer);
-    uploadWindowTimer = null;
-  }
-}
-function openPersonalVaultWindow() {
-  if (personalVaultBusy) return;
-  uploadWindowUntil = Date.now() + 25000;
-  updateUploadWindow();
-  if (uploadWindowTimer) clearInterval(uploadWindowTimer);
-  uploadWindowTimer = setInterval(updateUploadWindow, 250);
-  personalVaultStatus('Pilih file selama sesi 25 sec. Encryption berjalan di perangkat ini.');
-  document.getElementById('personal-vault-input')?.click();
-}
-async function encryptedFileStream(file) {
-  const { id, wrapped, key } = await newFileKey('x448');
-  const header = new Uint8Array(6 + wrapped.length);
-  header.set([75, 86, 49, id], 0);
-  new DataView(header.buffer).setUint16(4, wrapped.length);
-  header.set(wrapped, 6);
-  let offset = 0, index = 0, sentHeader = false;
-  return new ReadableStream({
-    async pull(controller) {
-      try {
-        if (!sentHeader) {
-          sentHeader = true;
-          controller.enqueue(header);
-          return;
-        }
-        if (offset >= file.size) {
-          controller.close();
-          return;
-        }
-        const plain = await file.slice(offset, Math.min(offset + CH, file.size)).arrayBuffer();
-        const iv = crypto.getRandomValues(new Uint8Array(12));
-        const encrypted = await sealChunk(key, iv, ctr(index), plain);
-        const length = new Uint8Array(4);
-        new DataView(length.buffer).setUint32(0, encrypted.length);
-        const frame = new Uint8Array(16 + encrypted.length);
-        frame.set(length, 0);
-        frame.set(iv, 4);
-        frame.set(encrypted, 16);
-        controller.enqueue(frame);
-        offset += plain.byteLength;
-        index++;
-      } catch (error) {
-        controller.error(error);
-      }
-    }
-  });
-}
-async function uploadPersonalFile(file) {
-  if (file.size > PERSONAL_VAULT_LIMIT) throw new Error('Ukuran file melewati batas 90 MB untuk satu unggahan.');
-  if (!serverOk) throw new Error('Backend not connected. Files not uploaded.');
-  const id = hex(crypto.getRandomValues(new Uint8Array(16)));
-  const path = '/api/personal-vault/' + id;
-  const headers = await authHeaders('PUT', path, '');
-  headers['content-type'] = 'application/octet-stream';
-  let response;
-  try {
-    const body = await encryptedFileStream(file);
-    response = await fetch(base + path, { method: 'PUT', headers, body, duplex: 'half' });
-  } catch (error) {
-    if (!(error instanceof TypeError)) throw error;
-    const buffered = await new Response(await encryptedFileStream(file)).blob();
-    response = await fetch(base + path, { method: 'PUT', headers, body: buffered });
-  }
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok || !result.saved) throw new Error(result.error || 'Penyimpanan file gagal.');
-  vault.files = [...(vault.files || []), { id, name: file.name, size: file.size, createdAt: Date.now(), cipher: 'X448 + AES-256-GCM' }];
-  await storeVault();
-  const indexSynced = serverOk && await syncVaultToServer();
-  bump('enc');
-  renderPersonalVault();
-  return indexSynced;
-}
-async function retrievePersonalFile(item) {
-  if (!serverOk || personalVaultBusy) return;
-  personalVaultBusy = true;
-  renderPersonalVault();
-  try {
-    const path = '/api/personal-vault/' + item.id;
-    const headers = await authHeaders('GET', path, '');
-    const response = await fetch(base + path, { headers, cache: 'no-store' });
-    if (!response.ok) {
-      const data = await response.json().catch(() => ({}));
-      throw new Error(data.error || 'File tidak dapat diambil.');
-    }
-    const encrypted = await response.blob();
-    const file = new File([encrypted], item.name + '.kv', { type: 'application/octet-stream' });
-    await decryptFile(file);
-    personalVaultStatus('File berhasil didekripsi dan disimpan ke perangkat.');
-  } catch (error) {
-    personalVaultStatus(error.message || 'Dekripsi gagal.', true);
-  } finally {
-    personalVaultBusy = false;
-    renderPersonalVault();
-    updateUploadWindow();
-  }
-}
-async function deletePersonalFile(item) {
-  if (!serverOk || personalVaultBusy || !confirm('Hapus file terenkripsi ini dari Personal Vault?')) return;
-  personalVaultBusy = true;
-  renderPersonalVault();
-  try {
-    const path = '/api/personal-vault/' + item.id;
-    const headers = await authHeaders('DELETE', path, '');
-    const response = await fetch(base + path, { method: 'DELETE', headers });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok || !data.deleted) throw new Error(data.error || 'Penghapusan gagal.');
-    vault.files = vault.files.filter(file => file.id !== item.id);
-    await storeVault();
-    personalVaultStatus('File dihapus dari penyimpanan terenkripsi.');
-  } catch (error) {
-    personalVaultStatus(error.message || 'Penghapusan gagal.', true);
-  } finally {
-    personalVaultBusy = false;
-    renderPersonalVault();
-    updateUploadWindow();
-  }
-}
-window.openPersonalVaultWindow = openPersonalVaultWindow;
-document.getElementById('personal-vault-input')?.addEventListener('change', async event => {
-  const files = Array.from(event.target.files || []);
-  event.target.value = '';
-  if (!files.length) return;
-  if (Date.now() > uploadWindowUntil) {
-    personalVaultStatus('Sesi unggah sudah berakhir. Buka sesi baru untuk memilih file.', true);
-    return;
-  }
-  if (personalVaultBusy) return;
-  personalVaultBusy = true;
-  updateUploadWindow();
-  try {
-    let indexSynced = true;
-    for (let index = 0; index < files.length; index++) {
-      personalVaultStatus('Mengenkripsi dan mengunggah ' + (index + 1) + '/' + files.length + ': ' + files[index].name);
-      indexSynced = await uploadPersonalFile(files[index]) && indexSynced;
-    }
-    personalVaultStatus(indexSynced
-      ? files.length + ' file berhasil dienkripsi dan disimpan.'
-      : 'File tersimpan terenkripsi, tetapi sinkronisasi daftar file tertunda. Vault lokal tetap menyimpan daftar file; sambungkan kembali backend untuk sinkronisasi.');
-  } catch (error) {
-    personalVaultStatus(error.message || 'Unggah gagal.', true);
-  } finally {
-    personalVaultBusy = false;
-    renderPersonalVault();
-    updateUploadWindow();
-  }
-});
-
 async function connectLoop() {
   const was = serverOk;
   await connectServer();
-  if (serverOk && !was) { await syncModes(); await loadLedger(); await syncVaultToServer(); await checkCreator(); renderPanel(currentCat); }
-  if (!serverOk && was) { await loadLedger();  }
+  if (serverOk && !was) { await syncModes(); await loadLedger(); renderDoh(); renderPanel(currentCat); }
+  if (!serverOk && was) { await loadLedger(); renderDoh(); }
   if (!serverOk && !was) await loadLedger();
   clearTimeout(loopTimer);
   loopTimer = setTimeout(connectLoop, serverOk ? 60000 : 15000);
@@ -572,7 +343,7 @@ async function setMode(algo, on) {
     const r = await api('/api/mode', { addr: vault.addr, algo, on, dohHash: dohHash() }, true);
     if (!r.ok) { panelNote += 'Server belum menerima: ' + (r.data.error || 'gagal') + '. Efek lokal tetap aktif.'; panelNoteOk = false; }
   } else panelNote += 'Server belum terhubung; disinkronkan otomatis saat tersambung.';
-  renderPanel(currentCat); 
+  renderPanel(currentCat); renderDoh();
   refreshDns();
 }
 async function syncModes() {
@@ -584,7 +355,7 @@ async function syncModes() {
   for (const a of remote) if (!modes.includes(a)) await api('/api/mode', { addr: vault.addr, algo: a, on: false }, true);
 }
 async function loadLedger() {
-  if (!serverOk) { $('#ledgerStat').textContent = 'Server not connected, blockchain history unavailable.'; $('#ledgerList').textContent = ''; return; }
+  if (!serverOk) { $('#ledgerStat').textContent = 'Server belum terhubung, riwayat blockchain tidak tersedia.'; $('#ledgerList').textContent = ''; return; }
   const r = await api('/api/ledger?limit=10');
   const d = r.data;
   $('#ledgerStat').textContent = `${d.total} blok, ${(d.bytes / 1048576).toFixed(2)} MB dari ${(d.max / 1048576).toFixed(0)} MB. Blok head: 0x01`;
@@ -598,10 +369,197 @@ async function loadLedger() {
 }
 
 let rot = { n: 0, ms: 0 }, rotTimer = null;
-function renderDoh() {}
+function renderDoh() {
+  const on = modes.length > 0;
+  $('#dohBox').classList.toggle('d-none', !on);
+  if (!on) { clearInterval(rotTimer); rotTimer = null; return; }
+  $('#dohUrl').textContent = serverOk ? dohUrl() : 'Menunggu koneksi ke server...';
+  const ios = $('#dohIos'); if (ios && serverOk) ios.href = dohProfileUrl();
+  if (rotTimer || !serverOk) return;
+  const sync = async () => { const r = await api('/api/rotation?addr=' + vault.addr); rot = { n: r.data.n, ms: Date.now() + r.data.nextMs }; };
+  sync();
+  rotTimer = setInterval(() => { if (Date.now() >= rot.ms) sync(); }, 2000);
+}
 
-function mountServerBox() { renderServerStatus(); }
-function mountDohHelp() {}
+let currentCat = null, busy = 0;
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
+function status(box, msg, ok = true) { box.className = 'small mt-2 ' + (ok ? 'text-success' : 'text-danger'); box.textContent = msg; }
+function renderCats() {
+  const box = $('#cats'); box.textContent = '';
+  for (const [k, c] of Object.entries(CATS)) {
+    const col = document.createElement('div'); col.className = 'col-6 col-md-3';
+    const card = document.createElement('div');
+    card.className = 'card cat-card bg-dark border-secondary h-100' + (currentCat === k ? ' active' : '');
+    card.innerHTML = '<div class="card-body text-center p-3"><div class="fs-3"></div><div class="fw-semibold small mt-1"></div></div>';
+    card.querySelector('.fs-3').textContent = c.icon;
+    card.querySelector('.fw-semibold').textContent = c.title;
+    card.onclick = () => { currentCat = k; panelNote = ''; renderCats(); renderPanel(k); };
+    col.appendChild(card); box.appendChild(col);
+  }
+}
+
+function renderPanel(k) {
+  const panel = $('#panel'); panel.textContent = '';
+  if (!k) return;
+  const c = CATS[k];
+  const card = el('div', 'card bg-dark border-secondary');
+  const body = el('div', 'card-body'); card.appendChild(body);
+  body.appendChild(el('div', 'h5', c.title));
+  body.appendChild(el('div', 'small-note mb-1', c.blurb));
+  body.appendChild(el('div', 'small-note mb-3', c.effect));
+
+  for (const it of c.items) {
+    const row = el('div', 'algo-row border border-secondary rounded p-3 mb-2' + (it.ready ? '' : ' off'));
+    const top = el('div', 'd-flex justify-content-between align-items-start gap-2');
+    const left = el('div', 'flex-grow-1');
+    if (k !== 'combo') {
+      const lab = el('label', 'fw-semibold d-flex align-items-center gap-2');
+      const rd = el('input'); rd.type = 'radio'; rd.name = 'sel-' + k; rd.disabled = !it.ready; rd.checked = sel[k] === it.id;
+      rd.onchange = () => { sel[k] = it.id; };
+      lab.appendChild(rd); lab.appendChild(document.createTextNode(it.name));
+      left.appendChild(lab);
+    } else left.appendChild(el('div', 'fw-semibold', it.name));
+    left.appendChild(el('div', 'small mt-1', it.desc));
+    left.appendChild(el('div', 'small-note mt-1', 'Contoh: ' + it.ex));
+    const sw = el('div', 'form-check form-switch');
+    const cb = el('input', 'form-check-input'); cb.type = 'checkbox'; cb.role = 'switch';
+    cb.disabled = !it.ready; cb.checked = modes.includes(it.id);
+    cb.onchange = () => setMode(it.id, cb.checked);
+    sw.appendChild(cb); sw.appendChild(el('label', 'form-check-label small', cb.checked ? 'ON' : 'OFF'));
+    top.appendChild(left); top.appendChild(sw); row.appendChild(top); body.appendChild(row);
+  }
+  body.appendChild(el('div', 'small-note mb-3', `Mode ON aktif: ${modes.length}. Bebas memilih berapa pun.`));
+
+  const out = el('div');
+  if (panelNote) status(out, panelNote, panelNoteOk);
+  const mkFile = (label, multiple = false, accept) => {
+    const w = el('div', 'mb-2'); w.appendChild(el('label', 'form-label small', label));
+    const i = el('input', 'form-control'); i.type = 'file'; i.multiple = multiple; if (accept) i.accept = accept;
+    w.appendChild(i); body.appendChild(w); return i;
+  };
+  const btn = (text, cls, fn) => {
+    const b = el('button', 'btn ' + cls + ' me-2 mb-1', text);
+    b.onclick = async () => { busy++; try { b.disabled = true; await fn(); } catch (e) { status(out, e.message || 'Gagal', false); } finally { busy--; b.disabled = false; } };
+    body.appendChild(b); return b;
+  };
+
+  if (k === 'enc') {
+    const f = mkFile('Pilih file (satu atau beberapa)', true);
+    btn('Enkripsi', 'btn-primary', async () => { for (const x of f.files) await encryptFile(x, sel.enc); status(out, 'Selesai dienkripsi.'); });
+    btn('Dekripsi', 'btn-outline-light', async () => { for (const x of f.files) await decryptFile(x); status(out, 'Selesai didekripsi.'); });
+  }
+  if (k === 'hash') {
+    const a = mkFile('File asli'); const b = mkFile('File yang dibandingkan');
+    btn('Bandingkan', 'btn-primary', async () => {
+      if (!a.files[0] || !b.files[0]) throw new Error('Pilih kedua file');
+      const algos = hashAlgos(); const lines = []; const digests = {};
+      for (const algo of algos) {
+        const [h1, h2] = [await hashFile(a.files[0], algo), await hashFile(b.files[0], algo)];
+        digests[algo] = h1 === h2 ? h1 : null;
+        lines.push(`${algo}: ${h1 === h2 ? 'cocok' : 'BEDA'}`);
+      }
+      if (algos.some((x) => !digests[x])) { status(out, `TIDAK SAMA (dipalsukan atau berbeda). ${lines.join(' | ')}`, false); return; }
+      const notes = [];
+      for (const algo of algos) {
+        if (!serverOk) { notes.push('Ledger: server belum terhubung'); break; }
+        const r = await api('/api/ledger', { file: b.files[0].name, algo, a: digests[algo], b: digests[algo] }, true);
+        if (r.ok) bump('ledger');
+        notes.push(r.ok ? `blok #${r.data.block.index} (${algo})` : `Ledger ${algo}: ${r.data.error || 'gagal'}`);
+      }
+      status(out, `ASLI. ${lines.join(' | ')} | ${notes.join(' | ')}`);
+      loadLedger();
+    });
+  }
+  if (k === 'sig') {
+    const f = mkFile('Dokumen');
+    btn('Tanda Tangani', 'btn-primary', async () => {
+      if (!f.files[0]) throw new Error('Pilih dokumen');
+      const algos = sigAlgos(), ha = hashAlgos()[0];
+      const h = await signFile(f.files[0], algos, ha);
+      status(out, `Ditandatangani dengan ${algos.join(' + ')} (hash ${ha}). Digest: ${h}`);
+    });
+    const s = mkFile('File tanda tangan (.sig.json) untuk verifikasi', false, '.json');
+    btn('Verifikasi', 'btn-outline-light', async () => {
+      if (!f.files[0] || !s.files[0]) throw new Error('Pilih dokumen dan file tanda tangan');
+      const j = JSON.parse(await s.files[0].text());
+      const list = j.sigs || [{ algo: j.algo, pub: j.pub, sig: j.sig }];
+      const h = await hashFile(f.files[0], j.hash || 'sha256');
+      const ok = h === (j.digest || j.sha256) && list.every((x) => verifyHash(x.algo, h, x.pub, x.sig));
+      status(out, ok ? `Tanda tangan sah (${list.map((x) => x.algo).join(' + ')}), alamat penanda tangan: ${j.address}` : 'Tanda tangan TIDAK sah atau dokumen berubah.', ok);
+    });
+  }
+  if (k === 'combo') {
+    for (const [c2, label] of [['enc', 'Enkripsi'], ['hash', 'Hashing'], ['sig', 'Tanda Tangan']]) {
+      const w = el('div', 'mb-2'); w.appendChild(el('label', 'form-label small', label));
+      const s = el('select', 'form-select');
+      for (const it of CATS[c2].items.filter((x) => x.ready)) { const o = el('option', '', it.name); o.value = it.id; o.selected = sel[c2] === it.id; s.appendChild(o); }
+      s.onchange = () => { sel[c2] = s.value; };
+      w.appendChild(s); body.appendChild(w);
+    }
+    const f = mkFile('Dokumen (banyak file)', true);
+    btn('Proses ke Key Vault', 'btn-primary', async () => {
+      const algos = sigAlgos(), ha = hashAlgos()[0];
+      for (const x of f.files) { await signFile(x, algos, ha); await encryptFile(x, sel.enc); }
+      status(out, `Selesai: ${f.files.length} dokumen di-hash (${ha}), ditandatangani (${algos.join(' + ')}), dan dienkripsi (${sel.enc}).`);
+    });
+  }
+  body.appendChild(out);
+  panel.appendChild(card);
+}
+
+function mountServerBox() {
+  if ($('#srvBox')) return;
+  const box = el('div', 'card bg-dark border-secondary mt-3'); box.id = 'srvBox';
+  const body = el('div', 'card-body'); box.appendChild(body);
+  body.appendChild(el('div', 'fw-semibold mb-1', 'Server global (ledger dan DNS aman)'));
+  const st = el('div', 'small mb-2'); st.id = 'srvStat'; body.appendChild(st);
+  const lst = el('div', 'small-note mb-2'); lst.id = 'srvList'; body.appendChild(lst);
+  const row = el('div', 'input-group');
+  const inp = el('input', 'form-control'); inp.id = 'srvUrl'; inp.placeholder = 'https://server-lain.workers.dev';
+  const add = el('button', 'btn btn-outline-light', 'Tambah');
+  const rst = el('button', 'btn btn-outline-secondary', 'Reset');
+  add.onclick = async () => {
+    const v = inp.value.trim().replace(/\/+$/, '');
+    if (!/^https:\/\/\S+$/.test(v) && !/^http:\/\/localhost(:\d+)?$/.test(v)) { st.textContent = 'Alamat server harus diawali https://'; return; }
+    const l = userServers(); if (!l.includes(v)) l.push(v);
+    localStorage.setItem(K_SERVERS, JSON.stringify(l)); inp.value = '';
+    await connectLoop();
+  };
+  rst.onclick = async () => { localStorage.removeItem(K_SERVERS); await connectLoop(); };
+  row.append(inp, add, rst); body.appendChild(row);
+  body.appendChild(el('div', 'small-note mt-2', 'Aplikasi otomatis memilih server tercepat dan berpindah sendiri bila satu server mati. Server hanya menerima alamat anonim dan blok ledger; semua permintaan data pribadi ditandatangani dengan kunci milikmu.'));
+  $('#dohBox').before(box);
+}
+function mountDohHelp() {
+  if ($('#dohHelp')) return;
+  const host = $('#dohBox .card-body'); if (!host) return;
+  const wrap = el('div', 'mt-2'); wrap.id = 'dohHelp';
+  const copy = el('button', 'btn btn-sm btn-success me-2 mb-1', 'Salin alamat DNS');
+  copy.onclick = async () => {
+    if (!serverOk) return;
+    await navigator.clipboard.writeText(dohUrl());
+    copy.textContent = 'Tersalin'; setTimeout(() => { copy.textContent = 'Salin alamat DNS'; }, 2000);
+  };
+  const ios = el('a', 'btn btn-sm btn-outline-light mb-1', 'iPhone/iPad: pasang otomatis'); ios.id = 'dohIos';
+  wrap.append(copy, ios);
+  wrap.appendChild(el('div', 'small-note mt-2', 'Android (Chrome): ketuk Salin alamat DNS, lalu Chrome > titik tiga > Setelan > Privasi dan keamanan > Gunakan DNS aman > Pilih penyedia lain > tempel > simpan. Firefox: Setelan > Privasi dan keamanan > DNS melalui HTTPS > Kustom > tempel. iPhone/iPad: ketuk tombol pasang otomatis, lalu Setelan > Profil Diunduh > Pasang. Pengaturan Private DNS bawaan Android tidak bisa dipakai untuk ini. Setelah dipasang, perlindungan ini terus berjalan walau halaman ini ditutup. Situs tujuan tetap melihat IP-mu.'));
+  host.appendChild(wrap);
+}
+function mountLockButton() {
+  if ($('#btnLock')) return;
+  const b = el('button', 'btn btn-sm btn-outline-warning', 'Kunci Sekarang'); b.id = 'btnLock';
+  b.onclick = () => location.reload();
+  $('#btnBackup').after(b);
+}
+let idleTimer = null, idleOn = false;
+const IDLE_MS = 10 * 60 * 1000;
+function startIdleLock() {
+  if (idleOn) return;
+  idleOn = true;
+  const reset = () => { clearTimeout(idleTimer); idleTimer = setTimeout(() => (busy ? reset() : location.reload()), IDLE_MS); };
+  ['pointerdown', 'keydown', 'touchstart', 'scroll'].forEach((ev) => document.addEventListener(ev, reset, { passive: true }));
+  reset();
+}
 
 // ---------- Pusat Perlindungan: metrik nyata ----------
 const fmtBytes = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n >= 1024 ? (n / 1024).toFixed(1) + ' KB' : n + ' B');
@@ -625,14 +583,119 @@ function linkBtn(text, href) {
   a.href = href; a.target = '_blank'; a.rel = 'noopener';
   return a;
 }
-function mountDash() {}
-
-
-
-
-
-
-function startDash() { showKeyInfo(); checkCreator(); }
+function mountDash() {
+  if ($('#dash')) return;
+  const card = el('div', 'card bg-dark border-info mb-3'); card.id = 'dash';
+  const body = el('div', 'card-body'); card.appendChild(body);
+  body.appendChild(el('div', 'fw-semibold mb-1', 'Pusat Perlindungan: status nyata, diukur langsung'));
+  body.appendChild(el('div', 'small-note mb-2', 'Angka di sini diukur dari lalu lintas sungguhan, bukan label. Bila angkanya nol atau statusnya kuning, perlindungan itu belum berjalan di perangkatmu. Tombol ON di website tidak bisa mengubah pengaturan HP; yang bisa dilakukan website adalah mengukur apakah perangkatmu benar-benar memakainya.'));
+  const row = el('div', 'row g-2');
+  row.append(cell('mNet', '1. IP dan jaringan'), cell('mDns', '2. DNS aman (Key Vault)'), cell('mCrypto', '3. Kriptografi di perangkat ini'), cell('mApps', '4. Semua aplikasi (sosial media, dll)'));
+  body.appendChild(row);
+  $('#cats').before(card);
+}
+async function refreshNet() {
+  const again = el('button', 'btn btn-sm btn-outline-light mt-2', 'Cek ulang');
+  again.onclick = () => refreshAll();
+  if (!serverOk) { net = null; setCell('mNet', 'Server belum terhubung', 'text-bg-warning', ['IP tidak bisa diukur tanpa server.'], again); renderApps(); return; }
+  const r = await api('/api/whoami');
+  if (!r.ok) { net = null; setCell('mNet', 'Gagal mengukur', 'text-bg-warning', [r.data.error || 'Server tidak menjawab.'], again); renderApps(); return; }
+  net = r.data;
+  const d = net;
+  if (!d.ip) setCell('mNet', 'IP tidak dilaporkan', 'text-bg-secondary', ['Server ini tidak bisa melaporkan IP.'], again);
+  else if (d.tor === true) setCell('mNet', 'IP tersembunyi: lewat Tor', 'text-bg-success', [`IP yang terlihat situs: ${d.ip} (relay keluar Tor, bukan IP-mu)`, `Server terdekat: ${d.colo || '-'}`], again);
+  else setCell('mNet', 'IP asli terlihat', 'text-bg-warning', [`IP yang terlihat situs: ${d.ip}`, `Jaringan: ${d.isp || '-'} (AS${d.asn || '-'}), ${d.negara || '-'}${d.kota ? ', ' + d.kota : ''}`, `Lewat Tor: ${d.tor === null ? 'tidak bisa dicek' : 'tidak'}`, `Server terdekat: ${d.colo || '-'}`], again);
+  renderApps();
+}
+async function refreshDns() {
+  if (!vault) return;
+  if (!serverOk) { setCell('mDns', 'Server belum terhubung', 'text-bg-warning', ['Hitungan DNS tidak bisa dibaca tanpa server.']); return; }
+  if (!modes.length) { setCell('mDns', 'OFF', 'text-bg-secondary', ['Nyalakan satu Mode ON di bawah untuk membuka DNS aman.']); return; }
+  const r = await api('/api/stats?addr=' + vault.addr, null, true);
+  if (!r.ok || !r.data.tersedia) { setCell('mDns', 'Metrik tidak tersedia', 'text-bg-secondary', [r.data.error || 'Server ini tidak menyimpan hitungan DNS.']); return; }
+  const d = r.data;
+  const lines = [
+    `Permintaan DNS 24 jam terakhir: ${d.q24} (total ${d.total}, gagal diteruskan ${d.fails})`,
+    `Permintaan terakhir: ${d.ago === null ? 'belum ada' : d.ago + ' detik lalu'}`,
+    `Sebaran 10 resolver (acak per permintaan): ${d.up.join(' / ')}`,
+    `Grafik 24 jam: ${spark(d.series)}`,
+    'Dihitung dari semua perangkat yang memakai alamat DNS-mu. Server hanya menghitung jumlah, tanpa nama situs dan tanpa IP.'
+  ];
+  if (d.ago !== null && d.ago < 300) setCell('mDns', 'AKTIF: perangkat memakai DNS ini', 'text-bg-success', lines);
+  else if (d.total > 0) setCell('mDns', 'Pernah dipakai, sepi 5 menit terakhir', 'text-bg-warning', lines);
+  else setCell('mDns', 'BELUM DIPAKAI: alamat DNS belum dipasang di perangkat', 'text-bg-warning', lines);
+}
+function renderApps() {
+  const box = el('div', 'mt-1');
+  box.appendChild(linkBtn('Orbot di Google Play', 'https://play.google.com/store/apps/details?id=org.torproject.android'));
+  box.appendChild(linkBtn('Situs resmi Orbot', 'https://orbot.app/en/download/'));
+  if (net && net.tor === true) {
+    setCell('mApps', 'Terlindungi lewat Tor', 'text-bg-success', ['Lalu lintas browser ini keluar lewat jaringan Tor. Cek ini hanya mengukur browser; di Orbot, pastikan aplikasi sosial media juga dipilih (Start VPN, lalu pilih aplikasi).'], box);
+  } else {
+    setCell('mApps', 'Belum ada tunnel di perangkat', 'text-bg-warning', ['Website tidak bisa mengenkripsi lalu lintas aplikasi lain. Yang bisa: pasang Orbot (gratis, resmi dari Tor Project dan Guardian Project), buka Orbot, ketuk Start VPN, lalu pilih aplikasi sosial media yang mau dilindungi. Lalu lintas dipantulkan lewat beberapa relay sukarelawan di seluruh dunia. Setelah aktif, kartu ini berubah hijau (diukur dari IP yang terlihat), dan internet menjadi lebih lambat.'], box);
+  }
+}
+function renderCrypto() {
+  if (!$('#mCrypto')) return;
+  const st = readStats(), layers = cascadeLayers();
+  const names = { serpent256: 'Serpent-256', aria256gcm: 'ARIA-256-GCM', cast256: 'CAST-256' };
+  const lines = [
+    `Private key: terenkripsi ${1 + layers.length} lapisan (AES-256-GCM${layers.map((l) => ' + ' + names[l]).join('')}), dikunci kata sandi dengan PBKDF2 600.000 iterasi.`,
+    `Diproses di halaman ini: enkripsi ${st.enc || 0} file (${fmtBytes(st.bytes || 0)}), dekripsi ${st.dec || 0}, hash ${st.hash || 0}, tanda tangan ${st.sign || 0}, ledger ${st.ledger || 0}.`,
+    `Operasi terakhir: ${st.last ? new Date(st.last).toLocaleString('id-ID') : 'belum ada'}.`,
+    'Enkripsi file dan tanda tangan hanya berjalan saat halaman ini terbuka dan hanya untuk file yang kamu pilih di sini.',
+    ...selfTestLines
+  ];
+  const b = el('button', 'btn btn-sm btn-outline-light mt-2', 'Uji mandiri sekarang');
+  b.onclick = async () => { b.disabled = true; b.textContent = 'Menguji...'; await runSelfTest(); };
+  setCell('mCrypto', 'Aktif di halaman ini', 'text-bg-success', lines, b);
+}
+async function runSelfTest() {
+  const out = [];
+  const t = async (name, fn) => {
+    const t0 = performance.now();
+    try { out.push(`${(await fn()) ? 'LULUS' : 'GAGAL'}: ${name} (${Math.round(performance.now() - t0)} ms)`); } catch (e) { out.push(`GAGAL: ${name} (${e.message})`); }
+  };
+  const kb = (n) => Uint8Array.from({ length: n }, (_, i) => i);
+  const blk = (name, key, pt) => { const o = new Uint8Array(16); makeCipher(name, key).encryptBlock(pt, o); return hex(o); };
+  await t('Serpent-256 vektor uji', () => blk('serpent256', kb(32), kb(16)) === 'de269ff833e432b85b2e88d2701ce75c');
+  await t('CAST-256 vektor uji RFC 2612', () => blk('cast256', unhex('2342bb9efa38542cbed0ac83940ac2988d7c47ce264908461cc1b5137ae6b604'), new Uint8Array(16)) === '4f6a2038286897b9c9870136553317fa');
+  await t('ARIA-256 pembanding OpenSSL', () => blk('aria256gcm', kb(32), kb(16)) === '7a859561ff6f42df04a242bfea4fe9dc');
+  await t('ARIA-256-GCM pembanding OpenSSL', () => hex(new GCM(makeCipher('aria256gcm', kb(32))).seal(Uint8Array.from({ length: 12 }, (_, i) => 100 + i), enc.encode('kv-aad'), enc.encode('uji mandiri key vault'))) === 'd48717141a0baa6e1500c75bef3d61ed17118e7c4c342a2a15f854b7ac3612bf44b7274087');
+  await t('RIPEMD-320 vektor uji', () => hex(new RIPEMD320().update(enc.encode('abc')).digest()) === 'de4c01b3054f8930a79d09ae738e92301e5a17085beffdc1b8d116713e74f82fa942d64cdbc4682d');
+  await t('AES-256-GCM menolak data yang diubah', async () => {
+    const k = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, enc.encode('uji')));
+    ct[0] ^= 1;
+    try { await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, k, ct); return false; } catch { return true; }
+  });
+  await t('X448: dua pihak menurunkan kunci bersama yang sama', () => {
+    const a = x448.utils.randomPrivateKey(), b = x448.utils.randomPrivateKey();
+    return hex(x448.getSharedSecret(a, x448.getPublicKey(b))) === hex(x448.getSharedSecret(b, x448.getPublicKey(a)));
+  });
+  await t('Ed448, ECDSA, Schnorr: sah diterima, palsu ditolak', () => {
+    const m = sha256(enc.encode('uji')), bad = sha256(enc.encode('palsu'));
+    const e = ed448.utils.randomPrivateKey(), sp = secp256k1.utils.randomPrivateKey();
+    const s1 = ed448.sign(m, e), s2 = secp256k1.sign(m, sp), s3 = schnorr.sign(m, sp);
+    return ed448.verify(s1, m, ed448.getPublicKey(e)) && !ed448.verify(s1, bad, ed448.getPublicKey(e)) && secp256k1.verify(s2, m, secp256k1.getPublicKey(sp)) && !secp256k1.verify(s2, bad, secp256k1.getPublicKey(sp)) && schnorr.verify(s3, m, schnorr.getPublicKey(sp)) && !schnorr.verify(s3, bad, schnorr.getPublicKey(sp));
+  });
+  await t('Vault 4 lapisan: terbuka dengan kunci benar, ditolak dengan kunci salah', async () => {
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const m1 = await deriveMaster('uji-mandiri-1', salt, 1000), m2 = await deriveMaster('uji-mandiri-2', salt, 1000);
+    const st = await sealVault({ rahasia: 'ok' }, m1, { v: 2, addr: 'x', salt: hex(salt), iter: 1000, layers: ['serpent256', 'aria256gcm', 'cast256'] });
+    const back = await openVault(st, m1);
+    try { await openVault(st, m2); return false; } catch { return back.rahasia === 'ok'; }
+  });
+  selfTestLines = out;
+  renderCrypto();
+}
+async function refreshAll() { await Promise.all([refreshNet(), refreshDns()]); renderCrypto(); }
+function startDash() {
+  mountDash(); renderCrypto(); renderApps();
+  refreshAll();
+  if (!dashTimer) dashTimer = setInterval(() => { if (serverOk) refreshAll(); }, 15000);
+}
 
 const DOCS = {
   privacy: ['Kebijakan Privasi', 'Key Vault tidak meminta email atau nomor telepon. Kunci dan dokumen diproses di browser kamu dan tidak diunggah. Private key disimpan terenkripsi dengan kata sandi milikmu. Server tidak mencatat alamat IP, tidak meneruskan IP ke DNS upstream, dan hanya menyimpan: alamat anonim, daftar mode ON, hash token DNS, jumlah permintaan DNS per jam (hanya angka, tanpa nama situs dan tanpa IP), dan blok ledger (nama file, hash yang dibandingkan, hasil, alamat penanda tangan). IP-mu hanya ditampilkan kepadamu saat kamu menekan Cek ulang di Pusat Perlindungan dan tidak disimpan. Kata sandi dan cadangan kunci adalah tanggung jawab kamu: yang hilang tidak bisa dipulihkan siapa pun.'],
@@ -647,164 +710,13 @@ document.querySelectorAll('[data-doc]').forEach((a) => a.addEventListener('click
 }));
 
 let entered = false;
-
-function showKeyInfo() {
-  const existing = document.getElementById('keyInfoBox');
-  if (existing) return;
-  const box = document.createElement('div');
-  box.id = 'keyInfoBox';
-  box.className = 'card bg-dark border-secondary mb-3';
-  box.style.cssText = 'border-left: 3px solid #3fa9f5';
-  
-  const edPub = hex(ed448.getPublicKey(unhex(vault.ed)));
-  
-  box.innerHTML = `
-    <div class="card-body">
-      <div class="fw-semibold mb-2">🔑 Keys & Identity</div>
-      <div class="small-note mb-1">Public Key (Ed448 / Goldilocks)</div>
-      <div class="addr small mb-2" style="font-size:.7rem;background:#0b1626;padding:.4rem;border-radius:4px">${edPub}</div>
-      <div class="small-note mb-2">Private Key: <span class="text-success">tersimpan terenkripsi di perangkat</span></div>
-      <div class="small-note mb-2">Private Key tidak ditampilkan atau disalin otomatis dari dashboard. Gunakan cadangan vault terenkripsi untuk pemindahan perangkat.</div>
-      <div class="d-flex gap-2 flex-wrap">
-        <button class="btn btn-sm btn-outline-light" onclick="navigator.clipboard.writeText('${edPub}')">Salin Public Key</button>
-        <button class="btn btn-sm btn-primary" onclick="generateMagicLink()">✨ Generate Magic Link</button>
-      </div>
-      <div id="magicLinkResult" class="mt-2 small"></div>
-    </div>
-  `;
-  
-  const addrCard = document.getElementById("addr").closest(".card");
-  if (addrCard) addrCard.after(box);
-  
-  showConsultantSection();
-}
-
-async function generateMagicLink() {
-  const result = document.getElementById('magicLinkResult');
-  result.textContent = 'Memastikan vault terenkripsi sudah tersinkron...';
-  if (!serverOk || !(await syncVaultToServer())) {
-    result.textContent = 'Magic Link belum dibuat: backend V3 belum terhubung atau vault belum berhasil disinkronkan.';
-    return;
-  }
-  const magicLink = location.origin + '/?magic=' + encodeURIComponent(vault.addr);
-  result.replaceChildren();
-  const link = document.createElement('a');
-  link.href = magicLink;
-  link.textContent = magicLink;
-  link.style.cssText = 'display:block;word-break:break-all;font-family:monospace;font-size:.7rem;background:#0b1626;padding:.5rem;border-radius:4px;color:#22c55e';
-  const note = document.createElement('div');
-  note.className = 'small-note mt-2';
-  note.textContent = 'Magic Link hanya menunjuk ke vault terenkripsi. Untuk membukanya, penerima harus memasukkan kata sandi Key Vault. Private Key tidak dimasukkan ke dalam link.';
-  const copy = document.createElement('button');
-  copy.className = 'btn btn-sm btn-outline-light mt-2';
-  copy.textContent = 'Salin Magic Link';
-  copy.onclick = () => navigator.clipboard.writeText(magicLink);
-  result.append(link, note, copy);
-}
-window.generateMagicLink = generateMagicLink;
-
-function showConsultantSection() {
-  const s = document.getElementById('consultantSection');
-  if (s) {
-    s.classList.remove('d-none');
-    const addr = vault ? vault.addr : '';
-    window._kvAddr = addr;
-    ['gc-addr','bc-addr','ca-addr'].forEach(id => {
-      const el = document.getElementById(id);
-      if (el) el.value = addr;
-    });
-    if (typeof loadSlots === 'function') loadSlots();
-  }
-}
-
-
-let creatorVerified = false;
-function isCreator() { return creatorVerified; }
-async function checkCreator() {
-  creatorVerified = false;
-  if (!serverOk || !vault) return false;
-  const response = await api('/api/creator/status', null, true);
-  creatorVerified = Boolean(response.ok && response.data.creator === true);
-  if (creatorVerified) setupCreatorPanel();
-  return creatorVerified;
-}
-
-function downloadKeysJsonl() {
-  if (!vault) return;
-  const stored = localStorage.getItem(K_VAULT);
-  if (!stored) { alert('Cadangan vault terenkripsi tidak ditemukan.'); return; }
-  const edPub = hex(ed448.getPublicKey(unhex(vault.ed)));
-  // Export one JSONL record. Private material remains inside the password-encrypted vault blob.
-  const data = {
-    address: vault.addr,
-    publicKey: edPub,
-    encryptedVault: JSON.parse(stored),
-    encryption: 'Password-protected Key Vault backup',
-    createdAt: new Date().toISOString()
-  };
-  const blob = new Blob([JSON.stringify(data) + '\n'], {type: 'application/x-ndjson'});
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = 'keyvault-' + vault.addr.slice(0,10) + '.jsonl';
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-}
-
-function setupCreatorPanel() {
-  if (!isCreator()) return;
-  if (document.getElementById('creatorPanel')) return;
-  const panel = document.createElement('div');
-  panel.id = 'creatorPanel';
-  panel.className = 'card bg-dark mb-3';
-  panel.style.cssText = 'border:1px solid #3fa9f5;border-left:3px solid #f59e0b;max-width:860px;margin:0 auto';
-  panel.innerHTML = [
-    '<div class="card-body">',
-    '<div class="fw-semibold mb-2" style="color:#f59e0b">Creator Panel</div>',
-    '<div id="creatorNotifs" class="mb-2"><div class="small-note">Memuat notifikasi...</div></div>',
-    '<div class="fw-semibold small mb-1" style="color:#a855f7">AI Asisten Cryptanalysis</div>',
-    '<div class="small-note mb-2">Hanya terlihat Creator.</div>',
-    '<div class="input-group input-group-sm mb-2">',
-    '<input type="text" id="cryptanalysisInput" class="form-control bg-dark text-light border-secondary" placeholder="Deskripsikan kriptografi...">',
-    '<button class="btn btn-outline-info" onclick="runCryptanalysisAI()">Analisis</button>',
-    '</div>',
-    '<div id="cryptanalysisResult" class="small"></div>',
-    '</div>'
-  ].join('');
-  const keyBox = document.getElementById('keyInfoBox');
-  if (keyBox) keyBox.after(panel);
-  loadCreatorNotifs();
-}
-
-async function runCryptanalysisAI() {
-  const result = document.getElementById('cryptanalysisResult');
-  result.textContent = 'Asisten Cryptanalysis belum terhubung ke mesin analisis kode dan model khusus. Tidak ada analisis yang diklaim selesai.';
-}
-window.runCryptanalysisAI = runCryptanalysisAI;
-
-function loadCreatorNotifs() {
-  const box = document.getElementById('creatorNotifs');
-  if (!box) return;
-  const notifs = JSON.parse(localStorage.getItem('creator_notifs') || '[]');
-  if (!notifs.length) { box.innerHTML = '<div class="small-note">Belum ada notifikasi.</div>'; return; }
-  box.innerHTML = notifs.map(function(n) { return '<div class="border border-secondary rounded p-2 mb-1 small"><b>' + n.type + '</b> dari ' + n.from.slice(0,12) + '... ' + n.time + '</div>'; }).join('');
-}
-
 async function enter() {
-
-  window._kvAddr = vault.addr;
-  const _v3EdPub = hex(ed448.getPublicKey(unhex(vault.ed)));
-  window._v3PubKey = _v3EdPub;
-  window._v3PrivKey = vault.ed;
-  if (typeof showConsultant === 'function') showConsultant();
-  if (typeof showV3Boxes === 'function') showV3Boxes(vault.addr, _v3EdPub, vault.ed);
-
   $('#hero').classList.add('d-none'); $('#main').classList.remove('d-none');
   $('#addr').textContent = vault.addr;
-  mountLockButton(); 
-  renderCats(); 
+  mountServerBox(); mountLockButton(); mountDohHelp();
+  renderCats(); renderDoh();
   if (!entered) { entered = true; startIdleLock(); window.addEventListener('online', connectLoop); }
   await connectLoop();
-  if (serverOk) await syncVaultToServer();
   startDash();
 }
 function showPassForm({ title, confirm, button, onSubmit }) {
@@ -834,53 +746,11 @@ function showPassForm({ title, confirm, button, onSubmit }) {
   if (p2) p2.onkeydown = (e) => { if (e.key === 'Enter') go.click(); };
   $('#btnAddr').after(box); p1.focus();
 }
-function showEntryChoices() {
-  const old = $('#lockBox'); if (old) old.remove();
-  const box = el('div', 'mt-3 mx-auto text-start'); box.id = 'lockBox'; box.style.maxWidth = '360px';
-  box.appendChild(el('div', 'fw-semibold mb-2', 'Mulai menggunakan Key Vault'));
-  box.appendChild(el('div', 'small-note mb-3', 'Buat alamat baru atau pulihkan vault yang sudah pernah dibuat dari perangkat lain.'));
-  const create = el('button', 'btn btn-primary w-100 mb-2', 'Buat Alamat Baru');
-  const login = el('button', 'btn btn-outline-light w-100', 'Masuk dengan Alamat yang Sudah Ada');
-  create.onclick = () => {
-    box.remove();
-    showPassForm({ title: 'Buat kata sandi vault', confirm: true, button: 'Buat Key Vault', onSubmit: async (p) => { await createVault(p); await enter(); } });
-  };
-  login.onclick = () => showRemoteAddressForm(box);
-  box.append(create, login);
-  $('#btnAddr').after(box);
-}
-
-function showRemoteAddressForm(previousBox) {
-  if (previousBox) previousBox.remove();
-  const old = $('#lockBox'); if (old) old.remove();
-  const box = el('div', 'mt-3 mx-auto text-start'); box.id = 'lockBox'; box.style.maxWidth = '360px';
-  box.appendChild(el('div', 'fw-semibold mb-2', 'Pulihkan Key Vault'));
-  box.appendChild(el('div', 'small-note mb-2', 'Masukkan alamat Key Vault. Data yang diambil tetap terenkripsi; server tidak menerima kata sandi atau Private Key.'));
-  const address = el('input', 'form-control mb-2'); address.placeholder = 'Alamat Key Vault'; address.autocomplete = 'off';
-  const msg = el('div', 'small text-danger mb-2');
-  const go = el('button', 'btn btn-primary w-100', 'Ambil Vault Terenkripsi');
-  go.onclick = async () => {
-    const addr = address.value.trim().toLowerCase();
-    if (!/^[a-z2-7]{26}$/.test(addr)) { msg.textContent = 'Format alamat tidak valid.'; return; }
-    go.disabled = true; go.textContent = 'Mengambil data...'; msg.textContent = '';
-    try {
-      await fetchRemoteVault(addr);
-      location.reload();
-    } catch (error) {
-      msg.textContent = error.message || 'Gagal mengambil vault.';
-      go.disabled = false; go.textContent = 'Ambil Vault Terenkripsi';
-    }
-  };
-  address.onkeydown = (e) => { if (e.key === 'Enter') go.click(); };
-  box.append(address, msg, go);
-  $('#btnAddr').after(box); address.focus();
-}
-
-$('#btnAddr').onclick = () => { const box = document.getElementById('v3AuthBox'); if (box) { box.classList.toggle('d-none'); return; }
+$('#btnAddr').onclick = () => {
   if (vault) return enter();
   if (localStorage.getItem(K_VAULT)) return showPassForm({ title: 'Buka Key Vault', button: 'Buka', onSubmit: async (p) => { await unlockVault(p); await enter(); } });
   if (localStorage.getItem(K_LEGACY)) return showPassForm({ title: 'Amankan vault lama dengan kata sandi', confirm: true, button: 'Amankan', onSubmit: async (p) => { await migrateLegacy(p); await enter(); } });
-  showEntryChoices();
+  showPassForm({ title: 'Buat kata sandi vault', confirm: true, button: 'Buat Key Vault', onSubmit: async (p) => { await createVault(p); await enter(); } });
 };
 $('#btnCopy').onclick = () => navigator.clipboard.writeText(vault.addr);
 $('#btnBackup').onclick = async () => {
@@ -902,64 +772,3 @@ $('#restore').onchange = async (e) => {
   location.reload();
 };
 $('#btnAddr').textContent = localStorage.getItem(K_VAULT) || localStorage.getItem(K_LEGACY) ? 'Buka Key Vault' : 'Dapatkan Alamat';
-
-// Magic Link is a public locator only; the encrypted vault still requires the owner's password.
-const magicAddress = new URLSearchParams(location.search).get('magic');
-if (magicAddress && /^[a-z2-7]{26}$/.test(magicAddress)) {
-  $('#btnAddr').textContent = 'Restore via Magic Link';
-  $('#btnAddr').onclick = async () => {
-    const current = localStorage.getItem(K_VAULT);
-    let alreadyLocal = false;
-    try { alreadyLocal = Boolean(current && JSON.parse(current).h && JSON.parse(JSON.parse(current).h).addr === magicAddress); } catch {}
-    if (!alreadyLocal && current && !confirm('Magic Link ini akan mengganti vault yang tersimpan pada perangkat ini. Pastikan kamu sudah memiliki cadangan. Lanjutkan?')) return;
-    if (!alreadyLocal) {
-      $('#btnAddr').disabled = true;
-      $('#btnAddr').textContent = 'Fetching encrypted vault...';
-      try { await fetchRemoteVault(magicAddress); }
-      catch (error) { $('#btnAddr').disabled = false; $('#btnAddr').textContent = 'Restore via Magic Link'; alert(error.message || 'Magic Link tidak dapat dipulihkan.'); return; }
-    }
-    history.replaceState(null, '', location.pathname);
-    location.reload();
-  };
-}
-window._kvEnterVault = async function(address, pubKey, token) {
-  try {
-    if (!vault) {
-      vault = { addr: address, ed: '', x: '', files: [], modes: [] };
-    }
-    vault.addr = address;
-    window._kvAddr = address;
-    window._v3PubKey = pubKey;
-    $('#addr').textContent = address;
-    $('#hero').classList.add('d-none');
-    $('#main').classList.remove('d-none');
-    if (typeof showKeyInfo === 'function') showKeyInfo();
-    if (typeof renderCats === 'function') renderCats();
-    if (typeof startIdleLock === 'function') { entered = true; startIdleLock(); }
-    await connectLoop();
-    if (typeof startDash === 'function') startDash();
-  } catch(e) { console.error('_kvEnterVault error:', e); }
-};
-
-window.addEventListener('kv:login', async function(e) {
-  const { address, publicKey, token } = e.detail;
-  try {
-    const stored = localStorage.getItem(K_VAULT);
-    if (stored) {
-      vault = JSON.parse(stored);
-    } else {
-      vault = { addr: address, ed: '', x: '', files: [], modes: [] };
-      vault.addr = address;
-    }
-    if (!vault.addr) vault.addr = address;
-    window._kvAddr = address;
-    $('#addr').textContent = address;
-    $('#hero').classList.add('d-none');
-    $('#main').classList.remove('d-none');
-    if (typeof mountLockButton === 'function') mountLockButton();
-    if (typeof renderCats === 'function') renderCats();
-    if (!entered) { entered = true; if (typeof startIdleLock === 'function') startIdleLock(); }
-    if (typeof startDash === 'function') startDash();
-    await connectLoop();
-  } catch(err) { console.error('kv:login handler error', err); }
-});
