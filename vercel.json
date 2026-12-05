@@ -12,6 +12,18 @@
   ],
   "routes": [
     {
+      "src": "/api/product",
+      "dest": "/api/product.js"
+    },
+    {
+      "src": "/api/commission",
+      "dest": "/api/commission.js"
+    },
+    {
+      "src": "/api/pricing",
+      "dest": "/api/pricing.js"
+    },
+    {
       "src": "/api/config",
       "dest": "/api/config.js"
     },
