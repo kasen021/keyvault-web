@@ -40,6 +40,12 @@ export default async function handler(req, res) {
     return res.status(200).json({ success: true, pendingId: pid, btcAddress: selectedBtc, minSatoshi: MIN_SATOSHI });
   }
 
+  if (action === 'check_paid') {
+    if (!sai288Addr) return res.status(400).json({ error: 'Missing address.' });
+    const paid = await redis.get(`sundies:paid:${sai288Addr}`);
+    return res.status(200).json({ paid: !!paid });
+  }
+
   if (action === 'check_payment') {
     if (!pendingId) return res.status(400).json({ error: 'Missing pendingId.' });
     const raw = await redis.get(`sundies:pending:${pendingId}`);

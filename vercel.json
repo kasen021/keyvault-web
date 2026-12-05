@@ -12,6 +12,30 @@
   ],
   "routes": [
     {
+      "src": "/api/config",
+      "dest": "/api/config.js"
+    },
+    {
+      "src": "/api/admin",
+      "dest": "/api/admin.js"
+    },
+    {
+      "src": "/api/store",
+      "dest": "/api/store.js"
+    },
+    {
+      "src": "/api/payment",
+      "dest": "/api/payment.js"
+    },
+    {
+      "src": "/api/tweet",
+      "dest": "/api/tweet.js"
+    },
+    {
+      "src": "/api/dm",
+      "dest": "/api/dm.js"
+    },
+    {
       "src": "/api/rare-slots",
       "dest": "/api/rare-slots.js"
     },
