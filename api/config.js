@@ -1,9 +1,22 @@
-import { Redis } from '@upstash/redis';
+const UPSTASH_URL = process.env.UPSTASH_REDIS_REST_URL;
+const UPSTASH_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN;
 
-export const redis = new Redis({
-  url: process.env.UPSTASH_REDIS_REST_URL,
-  token: process.env.UPSTASH_REDIS_REST_TOKEN,
-});
+async function redisCmd(...args) {
+  const r = await fetch(`${UPSTASH_URL}`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${UPSTASH_TOKEN}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(args)
+  });
+  const j = await r.json();
+  return j.result;
+}
+
+export const redis = {
+  get: (key) => redisCmd('GET', key),
+  set: (key, val) => redisCmd('SET', key, val),
+  del: (key) => redisCmd('DEL', key),
+  keys: (pattern) => redisCmd('KEYS', pattern)
+};
 
 export const OWNER_SAI288 = process.env.OWNER_SAI288 || '';
 export const STORE_PRICE_IDR = 120000;
