@@ -10,3 +10,5 @@ secure-start.cjs
 start-public.sh
 selftest.mjs
 replay-guard.test.mjs
+server.js
+metrics.js
