@@ -53,6 +53,7 @@ body{padding-bottom:60px}
     <div class="card">
       <div style="font-size:.8rem;color:var(--m);margin-bottom:.75rem">Masuk dengan Alamat SAI-288 kamu</div>
       <button class="btn bp" style="width:100%" onclick="generateAddr()">Generate Alamat Baru</button>
+      <button class="btn bd" style="width:100%;margin-top:.4rem" onclick="downloadBackup()">⬇ Download Backup</button>
       <div style="text-align:center;color:var(--m);font-size:.75rem;margin:.5rem 0">atau</div>
       <input id="existing-addr" placeholder="Paste alamat SAI-288 yang sudah ada">
       <input id="existing-anchor" placeholder="Anchor Key kamu">
@@ -171,6 +172,12 @@ body{padding-bottom:60px}
   </div>
 </div>
 
+<div id="owner-bar" style="display:none;background:#1a1a28;border-top:2px solid #f59e0b;padding:.5rem 1rem;position:fixed;bottom:60px;left:0;right:0;z-index:99;display:flex;gap:.5rem;align-items:center">
+  <span style="color:#f59e0b;font-size:.75rem;font-weight:600">Owner</span>
+  <input id="maint-msg" placeholder="Pesan maintenance..." style="flex:1;margin:0;font-size:.75rem;padding:.3rem .5rem">
+  <button class="btn bgold" style="font-size:.72rem;padding:.3rem .6rem" onclick="toggleMaintenance(true)">🔧 ON</button>
+  <button class="btn bd" style="font-size:.72rem;padding:.3rem .6rem" onclick="toggleMaintenance(false)">OFF</button>
+</div>
 <div class="bottom-nav">
   <button class="bnav-btn active" id="bnav-home" onclick="showHome()"><span>🏠</span>Beranda</button>
   <button class="bnav-btn" id="bnav-store" onclick="showMyStore()"><span>🏪</span>Toko Saya</button>
@@ -180,6 +187,31 @@ body{padding-bottom:60px}
 
 <script>
 const API = (path, body) => fetch('/api/' + path, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)}).then(r => r.json());
+
+async function checkMaintenance() {
+  const d = await fetch('/api/maintenance').then(r => r.json());
+  if (d.active) {
+    document.body.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;min-height:100vh;background:#09090f;color:#e8e8f0;text-align:center;padding:2rem"><div><div style="font-size:3rem;margin-bottom:1rem">🔧</div><h2 style="color:#6c63ff">Sundies</h2><p style="color:#7a7a9a;max-width:360px;margin:.5rem auto">' + (d.message || 'Layanan sedang dalam pemeliharaan.') + '</p><p style="color:#7a7a9a;font-size:.8rem;margin-top:1rem">Diperbarui: ' + new Date(d.updatedAt).toLocaleString("id-ID") + '</p></div></div>';
+    return true;
+  }
+  return false;
+}
+
+function downloadBackup() {
+  if (!currentAddr || !currentAnchor) return;
+  const data = {
+    address: currentAddr,
+    anchorKey: currentAnchor,
+    keyType: localStorage.getItem('sundies_keytype') || '',
+    savedAt: new Date().toISOString(),
+    warning: 'Simpan file ini dengan aman. Jangan bagikan ke siapapun.'
+  };
+  const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'sundies-backup-' + currentAddr.slice(0,8) + '.json';
+  a.click();
+}
 
 let currentAddr = localStorage.getItem('sundies_addr') || '';
 let currentAnchor = localStorage.getItem('sundies_anchor') || '';
@@ -470,16 +502,31 @@ async function postTweet() {
   loadTweets();
 }
 
+async function toggleMaintenance(active) {
+  const msg = document.getElementById('maint-msg').value.trim();
+  const d = await API('maintenance', { ownerAddr: currentAddr, active, message: msg });
+  alert(d.success ? (active ? 'Maintenance ON' : 'Maintenance OFF') : (d.error || 'Gagal'));
+}
+
+async function checkOwnerBar() {
+  const ownerSai288 = '';
+  const bar = document.getElementById('owner-bar');
+  if (bar && currentAddr === localStorage.getItem('sundies_owner')) bar.style.display = 'flex';
+}
+
 async function voteTweet(id) {
   await API('tweet', { action: 'vote', sai288Addr: currentAddr, tweetId: id });
   loadTweets();
 }
 
-if (currentAddr) {
-  updateNavAddr();
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', showHome);
-  else showHome();
-}
+checkMaintenance().then(isMaintenance => {
+  if (isMaintenance) return;
+  if (currentAddr) {
+    updateNavAddr();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', showHome);
+    else showHome();
+  }
+});
 </script>
 </body>
 </html>

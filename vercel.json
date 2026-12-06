@@ -12,6 +12,10 @@
   ],
   "routes": [
     {
+      "src": "/api/maintenance",
+      "dest": "/api/maintenance.js"
+    },
+    {
       "src": "/api/product",
       "dest": "/api/product.js"
     },
