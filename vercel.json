@@ -1,10 +1,5 @@
 {
   "version": 2,
-  "functions": {
-    "api/*.js": {
-      "runtime": "@vercel/node"
-    }
-  },
   "routes": [
     {"src": "/api/maintenance", "dest": "/api/maintenance.js"},
     {"src": "/api/product", "dest": "/api/product.js"},
