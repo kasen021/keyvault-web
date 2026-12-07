@@ -1,62 +1,84 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="id">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sundies</title>
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
 <style>
-:root{--bg:#09090f;--s:#111118;--c:#16161f;--b:#2a2a3a;--p:#6c63ff;--g:#22c55e;--gold:#f59e0b;--t:#e8e8f0;--m:#7a7a9a}
-body{background:var(--bg);color:var(--t);font-family:"Segoe UI",system-ui,sans-serif;min-height:100vh}
+:root{--bg:#1a1a2e;--s:#16213e;--c:#0f3460;--b:#e94560;--p:#6c63ff;--g:#22c55e;--gold:#f59e0b;--t:#e8e8f0;--m:#a0a0c0}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:linear-gradient(135deg,#1a1a2e 0%,#16213e 50%,#0f3460 100%);min-height:100vh;color:var(--t);font-family:"Segoe UI",system-ui,sans-serif;padding-bottom:70px}
 .screen{display:none}.screen.active{display:block}
-input,textarea,select{background:#1a1a28;border:1px solid var(--b);color:var(--t);border-radius:6px;padding:.5rem .75rem;width:100%;font-size:.85rem;margin-bottom:.5rem}
-input:focus,textarea:focus,select:focus{outline:none;border-color:var(--p);color:var(--t)}
-select option{background:#1a1a28;color:var(--t)}
-.btn{border:none;border-radius:6px;padding:.5rem 1rem;cursor:pointer;font-size:.85rem;font-weight:500;text-decoration:none;display:inline-block}
-.bp{background:var(--p);color:#fff}.bg{background:var(--g);color:#fff}.bd{background:#1a1a28;color:var(--t);border:1px solid var(--b)}.bgold{background:var(--gold);color:#000}
-.card{background:var(--c);border:1px solid var(--b);border-radius:10px;padding:1rem;margin-bottom:.75rem}
-.nav{background:var(--s);border-bottom:1px solid var(--b);padding:.75rem 1rem;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:100}
-.badge-level{font-size:.62rem;padding:.15rem .4rem;border-radius:4px;font-weight:600}
-.easy{background:#052e1640;color:var(--g);border:1px solid #22c55e30}
-.medium{background:#1e1b4b40;color:var(--p);border:1px solid #6c63ff30}
-.hard{background:#2e1a0040;color:var(--gold);border:1px solid #f59e0b30}
-.expert{background:#2e0a0a40;color:#ef4444;border:1px solid #ef444430}
+input,textarea,select{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.15);color:var(--t);border-radius:8px;padding:.6rem .9rem;width:100%;font-size:.85rem;margin-bottom:.6rem;backdrop-filter:blur(10px)}
+input:focus,textarea:focus,select:focus{outline:none;border-color:var(--p);background:rgba(255,255,255,.1)}
+select option{background:#1a1a2e;color:var(--t)}
+.btn{border:none;border-radius:8px;padding:.55rem 1.1rem;cursor:pointer;font-size:.85rem;font-weight:600;text-decoration:none;display:inline-block;transition:.2s}
+.bp{background:linear-gradient(135deg,var(--p),#9b59b6);color:#fff;box-shadow:0 4px 15px rgba(108,99,255,.3)}
+.bp:hover{transform:translateY(-1px);box-shadow:0 6px 20px rgba(108,99,255,.4)}
+.bg{background:linear-gradient(135deg,var(--g),#16a34a);color:#fff}
+.bd{background:rgba(255,255,255,.08);color:var(--t);border:1px solid rgba(255,255,255,.15)}
+.bgold{background:linear-gradient(135deg,var(--gold),#d97706);color:#000}
+.bred{background:linear-gradient(135deg,#e94560,#c0392b);color:#fff}
+.card{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:1.1rem;margin-bottom:.85rem;backdrop-filter:blur(10px)}
+.card-glow{box-shadow:0 0 20px rgba(108,99,255,.2)}
+.nav{background:rgba(15,52,96,.8);border-bottom:1px solid rgba(255,255,255,.1);padding:.75rem 1rem;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:100;backdrop-filter:blur(20px)}
+.logo{font-weight:800;font-size:1.2rem;background:linear-gradient(135deg,var(--p),var(--b));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
 .addr{font-family:monospace;word-break:break-all;font-size:.72rem;color:var(--m)}
-.store-card{cursor:pointer;transition:.15s}
-.store-card:hover{border-color:var(--p)}
-.star{color:var(--gold);font-size:.8rem}
-.tag{background:#1a1a28;border:1px solid var(--b);border-radius:4px;padding:.1rem .4rem;font-size:.65rem;color:var(--m);margin-right:.25rem}
-.bottom-nav{position:fixed;bottom:0;left:0;right:0;background:var(--s);border-top:1px solid var(--b);display:flex;z-index:100}
-.bnav-btn{flex:1;padding:.6rem;text-align:center;cursor:pointer;font-size:.7rem;color:var(--m);border:none;background:none}
+.bottom-nav{position:fixed;bottom:0;left:0;right:0;background:rgba(15,52,96,.95);border-top:1px solid rgba(255,255,255,.1);display:flex;z-index:100;backdrop-filter:blur(20px)}
+.bnav-btn{flex:1;padding:.6rem .2rem;text-align:center;cursor:pointer;font-size:.62rem;color:var(--m);border:none;background:none;transition:.2s}
 .bnav-btn.active{color:var(--p)}
-.bnav-btn span{display:block;font-size:1.1rem}
-body{padding-bottom:60px}
-.qr-box{background:#fff;border-radius:8px;padding:.75rem;text-align:center;margin:.75rem 0}
-.pulse{animation:pulse 2s infinite}
-@keyframes pulse{0%,100%{opacity:1}50%{opacity:.5}}
+.bnav-btn span{display:block;font-size:1rem;margin-bottom:2px}
+.badge{font-size:.62rem;padding:.15rem .4rem;border-radius:4px;font-weight:600;display:inline-block}
+.badge-free{background:rgba(34,197,94,.15);color:var(--g);border:1px solid rgba(34,197,94,.3)}
+.badge-paid{background:rgba(108,99,255,.15);color:var(--p);border:1px solid rgba(108,99,255,.3)}
+.badge-escrow{background:rgba(249,158,11,.15);color:var(--gold);border:1px solid rgba(249,158,11,.3)}
+.section-title{font-size:.7rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--m);margin:.75rem 0 .5rem}
+.balance-box{background:linear-gradient(135deg,rgba(108,99,255,.2),rgba(233,69,96,.2));border:1px solid rgba(108,99,255,.3);border-radius:12px;padding:1.25rem;text-align:center;margin-bottom:1rem}
+.balance-amount{font-size:1.8rem;font-weight:800;background:linear-gradient(135deg,var(--gold),#f97316);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.msg-bubble{padding:.6rem .9rem;border-radius:12px;font-size:.85rem;margin-bottom:.4rem;max-width:85%;word-break:break-word}
+.msg-mine{background:linear-gradient(135deg,var(--p),#9b59b6);color:#fff;align-self:flex-end;margin-left:auto}
+.msg-theirs{background:rgba(255,255,255,.08);color:var(--t);border:1px solid rgba(255,255,255,.1)}
+.msg-wrap{display:flex;flex-direction:column;gap:.3rem}
+.tab-btn{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);color:var(--m);border-radius:8px;padding:.4rem .9rem;cursor:pointer;font-size:.8rem;transition:.2s}
+.tab-btn.active{background:var(--p);color:#fff;border-color:var(--p)}
+.store-card{cursor:pointer;transition:.2s}
+.store-card:hover{transform:translateY(-2px);box-shadow:0 8px 25px rgba(108,99,255,.2);border-color:rgba(108,99,255,.4)}
+.progress-bar{height:6px;background:rgba(255,255,255,.1);border-radius:3px;overflow:hidden}
+.progress-fill{height:100%;background:linear-gradient(90deg,var(--p),var(--b));border-radius:3px;transition:.4s}
+.escrow-status{padding:.4rem .8rem;border-radius:6px;font-size:.78rem;font-weight:600}
+.escrow-pending{background:rgba(249,158,11,.15);color:var(--gold)}
+.escrow-active{background:rgba(34,197,94,.15);color:var(--g)}
+.escrow-dispute{background:rgba(233,69,96,.15);color:var(--b)}
+.deal-room{border-left:3px solid var(--gold)}
+.gossip-room{border-left:3px solid var(--p)}
+.notif-dot{width:8px;height:8px;background:var(--b);border-radius:50%;display:inline-block;margin-left:4px}
+.owner-bar{background:rgba(249,158,11,.1);border-top:2px solid var(--gold);padding:.5rem 1rem;position:fixed;bottom:60px;left:0;right:0;z-index:99;display:none;gap:.5rem;align-items:center;backdrop-filter:blur(10px)}
 </style>
 </head>
 <body>
 
 <div class="nav">
-  <div style="font-weight:700;font-size:1.1rem;color:var(--p)">Sundies</div>
-  <div id="nav-addr" class="addr" style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></div>
+  <div class="logo">Sundies</div>
+  <div style="display:flex;align-items:center;gap:.5rem">
+    <div id="nav-balance" style="font-size:.75rem;color:var(--gold);display:none"></div>
+    <div id="nav-addr" class="addr" style="max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></div>
+  </div>
 </div>
 
 <div id="screen-auth" class="screen active">
-  <div style="max-width:420px;margin:3rem auto;padding:1rem">
-    <div style="text-align:center;margin-bottom:2rem">
-      <div style="font-size:3rem">🛍</div>
-      <h4 style="color:var(--p);margin:.5rem 0">Sundies</h4>
-      <div style="color:var(--m);font-size:.85rem">Marketplace berbasis Kriptografi SAI-288</div>
+  <div style="max-width:420px;margin:0 auto;padding:2rem 1rem">
+    <div style="text-align:center;margin-bottom:2rem;padding-top:2rem">
+      <div style="font-size:4rem;margin-bottom:.5rem">🛍</div>
+      <h3 class="logo" style="font-size:2rem;margin-bottom:.4rem">Sundies</h3>
+      <p style="color:var(--m);font-size:.88rem">Marketplace & Deal Room berbasis SAI-288</p>
     </div>
-    <div class="card">
-      <div style="font-size:.8rem;color:var(--m);margin-bottom:.75rem">Masuk dengan Alamat SAI-288 kamu</div>
-      <button class="btn bp" style="width:100%" onclick="generateAddr()">Generate Alamat Baru</button>
-      <button class="btn bd" style="width:100%;margin-top:.4rem" onclick="downloadBackup()">⬇ Download Backup</button>
-      <div style="text-align:center;color:var(--m);font-size:.75rem;margin:.5rem 0">atau</div>
-      <input id="existing-addr" placeholder="Paste alamat SAI-288 yang sudah ada">
-      <input id="existing-anchor" placeholder="Anchor Key kamu">
+    <div class="card card-glow">
+      <div style="font-size:.82rem;color:var(--m);margin-bottom:1rem;text-align:center">Masuk dengan Alamat SAI-288</div>
+      <button class="btn bp" style="width:100%;margin-bottom:.75rem" onclick="generateAddr()">✨ Generate Alamat Baru</button>
+      <div style="text-align:center;color:var(--m);font-size:.75rem;margin-bottom:.75rem">— atau masuk dengan yang sudah ada —</div>
+      <input id="existing-addr" placeholder="Alamat SAI-288">
+      <input id="existing-anchor" placeholder="Anchor Key" type="password">
       <button class="btn bd" style="width:100%" onclick="loginExisting()">Masuk</button>
     </div>
     <div id="auth-msg" style="font-size:.8rem;text-align:center;color:var(--m);margin-top:.5rem"></div>
@@ -64,21 +86,56 @@ body{padding-bottom:60px}
 </div>
 
 <div id="screen-home" class="screen">
-  <div style="max-width:860px;margin:0 auto;padding:1rem">
-    <div style="display:flex;gap:.5rem;margin-bottom:1rem;flex-wrap:wrap">
-      <input id="search-input" placeholder="Cari toko..." style="flex:1;margin:0" oninput="searchStores()">
-      <select id="cat-filter" style="width:auto;margin:0" onchange="searchStores()">
-        <option value="">Semua Kategori</option>
-        <option>fashion</option>
-        <option>elektronik</option>
-        <option>makanan</option>
-        <option>jasa</option>
-        <option>digital</option>
-        <option>lainnya</option>
-      </select>
+  <div style="max-width:900px;margin:0 auto;padding:1rem">
+    <div id="balance-section" class="balance-box" style="display:none">
+      <div style="font-size:.75rem;color:var(--m);margin-bottom:.3rem">Saldo Internal</div>
+      <div class="balance-amount" id="balance-display">0 sat</div>
+      <div style="font-size:.72rem;color:var(--m);margin-top:.3rem" id="payout-info"></div>
+      <button class="btn bgold" style="margin-top:.75rem;font-size:.78rem" onclick="requestPayout()">Cairkan ke Bitcoin</button>
     </div>
-    <div id="store-list"></div>
-    <div id="home-msg" style="text-align:center;color:var(--m);font-size:.85rem;padding:2rem"></div>
+    <div style="display:flex;gap:.5rem;margin-bottom:.75rem;flex-wrap:wrap">
+      <button class="tab-btn active" id="tab-market" onclick="switchTab('market')">🏪 Marketplace</button>
+      <button class="tab-btn" id="tab-rooms" onclick="switchTab('rooms')">💬 Rooms</button>
+      <button class="tab-btn" id="tab-escrow" onclick="switchTab('escrow')">🔒 Escrow</button>
+    </div>
+    <div id="tab-market-content">
+      <div style="display:flex;gap:.5rem;margin-bottom:.75rem">
+        <input id="search-input" placeholder="Cari toko..." style="flex:1;margin:0" oninput="searchStores()">
+        <select id="cat-filter" style="width:auto;margin:0;min-width:120px" onchange="searchStores()">
+          <option value="">Semua</option>
+          <option>fashion</option><option>elektronik</option><option>makanan</option>
+          <option>jasa</option><option>digital</option><option>lainnya</option>
+        </select>
+      </div>
+      <div id="store-list"></div>
+      <div id="home-msg" style="text-align:center;color:var(--m);font-size:.85rem;padding:2rem"></div>
+    </div>
+    <div id="tab-rooms-content" style="display:none">
+      <button class="btn bp" style="margin-bottom:.75rem" onclick="showCreateRoom()">+ Buat Room</button>
+      <div id="rooms-list"></div>
+    </div>
+    <div id="tab-escrow-content" style="display:none">
+      <button class="btn bgold" style="margin-bottom:.75rem" onclick="showCreateEscrow()">+ Buat Deal</button>
+      <div id="escrow-list"></div>
+    </div>
+  </div>
+</div>
+
+<div id="screen-room" class="screen">
+  <div style="max-width:600px;margin:0 auto;display:flex;flex-direction:column;height:calc(100vh - 130px)">
+    <div style="padding:.75rem 1rem;background:rgba(15,52,96,.8);border-bottom:1px solid rgba(255,255,255,.1);display:flex;align-items:center;gap:.75rem">
+      <button class="btn bd" style="padding:.3rem .6rem;font-size:.8rem" onclick="showHome()">←</button>
+      <div style="flex:1">
+        <div id="room-name" style="font-weight:600;font-size:.95rem"></div>
+        <div id="room-info" style="font-size:.7rem;color:var(--m)"></div>
+      </div>
+      <div id="room-badge"></div>
+    </div>
+    <div id="room-messages" class="msg-wrap" style="flex:1;overflow-y:auto;padding:1rem;gap:.4rem"></div>
+    <div style="padding:.75rem;background:rgba(15,52,96,.8);border-top:1px solid rgba(255,255,255,.1);display:flex;gap:.5rem">
+      <textarea id="room-input" placeholder="Pesan..." rows="1" style="flex:1;margin:0;resize:none;max-height:80px"></textarea>
+      <button class="btn bp" onclick="sendRoomMsg()" style="padding:.5rem .75rem">➤</button>
+    </div>
   </div>
 </div>
 
@@ -91,69 +148,18 @@ body{padding-bottom:60px}
 
 <div id="screen-my-store" class="screen">
   <div style="max-width:600px;margin:0 auto;padding:1rem">
-    <div id="no-store-panel">
-      <div class="card" style="text-align:center;padding:2rem">
-        <div style="font-size:2rem;margin-bottom:.5rem">🏪</div>
-        <div style="font-weight:600;margin-bottom:.5rem">Buka Toko di Sundies</div>
-        <div style="color:var(--m);font-size:.85rem;margin-bottom:1rem">Bayar Rp120,000 dalam Bitcoin sekali saja. Lifetime.</div>
-        <button class="btn bp" onclick="startPayment()">Buka Toko — Rp120,000</button>
-      </div>
-    </div>
-    <div id="payment-panel" style="display:none">
-      <div class="card">
-        <div style="font-weight:600;margin-bottom:.75rem">Pilih Alamat Bitcoin Pembayaran</div>
-        <div id="btc-list"></div>
-        <div id="payment-qr" style="display:none">
-          <div class="qr-box">
-            <div style="font-size:.7rem;color:#333;word-break:break-all;font-family:monospace" id="selected-btc-addr"></div>
-          </div>
-          <div style="font-size:.8rem;color:var(--m);margin-bottom:.5rem">Kirim tepat <b style="color:var(--gold)" id="min-amount"></b> satoshi atau lebih ke alamat di atas.</div>
-          <button class="btn bp" style="width:100%;margin-bottom:.5rem" onclick="checkPayment()">Cek Pembayaran</button>
-          <div id="payment-status" class="pulse" style="text-align:center;color:var(--m);font-size:.8rem"></div>
-        </div>
-      </div>
-    </div>
-    <div id="create-store-panel" style="display:none">
-      <div class="card">
-        <div style="font-weight:600;margin-bottom:.75rem">Setup Toko Kamu</div>
-        <input id="s-name" placeholder="Nama Toko *">
-        <select id="s-cat">
-          <option value="general">Pilih Kategori</option>
-          <option value="fashion">Fashion</option>
-          <option value="elektronik">Elektronik</option>
-          <option value="makanan">Makanan & Minuman</option>
-          <option value="jasa">Jasa</option>
-          <option value="digital">Digital / Online</option>
-          <option value="lainnya">Lainnya</option>
-        </select>
-        <textarea id="s-desc" placeholder="Deskripsi singkat toko" rows="2"></textarea>
-        <textarea id="s-about" placeholder="Tentang saya / seller (boleh anonim)" rows="2"></textarea>
-        <input id="s-website" placeholder="Link website / sosmed produk (opsional)">
-        <input id="s-price" placeholder="Rentang harga, misal: Rp10.000 - Rp200.000">
-        <input id="s-open" placeholder="Jam buka, misal: 08.00">
-        <input id="s-close" placeholder="Jam tutup (isi 'tidak diketahui' jika tidak tentu)">
-        <input id="s-loc" placeholder="Lokasi (wajib jika jual produk fisik)">
-        <input id="s-contact" placeholder="Kontak yang bisa dihubungi (maks 3, pisah koma)">
-        <button class="btn bg" style="width:100%" onclick="createStore()">Buat Toko</button>
-        <div id="create-store-msg" style="font-size:.8rem;margin-top:.5rem"></div>
-      </div>
-    </div>
-    <div id="my-store-panel" style="display:none">
-      <div id="my-store-content"></div>
-    </div>
+    <div id="store-setup-area"></div>
   </div>
 </div>
 
 <div id="screen-dm" class="screen">
   <div style="max-width:600px;margin:0 auto;padding:1rem">
-    <button class="btn bd" onclick="showHome()" style="margin-bottom:1rem">← Kembali</button>
     <div class="card">
-      <div style="font-weight:600;margin-bottom:.5rem">Direct Message</div>
-      <div style="color:var(--m);font-size:.8rem;margin-bottom:.75rem">DM via Anchor Key SAI-288. Konfirmasi dulu sebelum DM diterima.</div>
+      <div style="font-weight:600;margin-bottom:.75rem">💬 Direct Message</div>
       <input id="dm-target" placeholder="Alamat SAI-288 tujuan">
-      <textarea id="dm-text" placeholder="Pesan..." rows="3"></textarea>
-      <button class="btn bp" style="width:100%" onclick="sendDM()">Kirim Permintaan DM</button>
-      <div id="dm-msg" style="font-size:.8rem;margin-top:.5rem"></div>
+      <textarea id="dm-text" placeholder="Pesan..." rows="2"></textarea>
+      <button class="btn bp" style="width:100%" onclick="sendDM()">Kirim</button>
+      <div id="dm-msg" style="font-size:.8rem;margin-top:.4rem"></div>
     </div>
     <div class="card">
       <div style="font-weight:600;margin-bottom:.5rem">Inbox</div>
@@ -162,72 +168,62 @@ body{padding-bottom:60px}
   </div>
 </div>
 
-<div id="screen-tweet" class="screen">
-  <div style="max-width:600px;margin:0 auto;padding:1rem">
-    <div class="card">
-      <textarea id="tweet-text" placeholder="Tulis sesuatu... (sesama buyer bisa lihat, seller tidak)" rows="3"></textarea>
-      <button class="btn bp" onclick="postTweet()">Post</button>
-    </div>
-    <div id="tweet-list"></div>
-  </div>
-</div>
-
-<div id="owner-bar" style="display:none;background:#1a1a28;border-top:2px solid #f59e0b;padding:.5rem 1rem;position:fixed;bottom:60px;left:0;right:0;z-index:99;display:flex;gap:.5rem;align-items:center">
-  <span style="color:#f59e0b;font-size:.75rem;font-weight:600">Owner</span>
-  <input id="maint-msg" placeholder="Pesan maintenance..." style="flex:1;margin:0;font-size:.75rem;padding:.3rem .5rem">
+<div id="owner-bar" class="owner-bar">
+  <span style="color:var(--gold);font-size:.75rem;font-weight:700">👑 Owner</span>
+  <input id="maint-msg" placeholder="Pesan untuk seller & buyer..." style="flex:1;margin:0;font-size:.75rem;padding:.3rem .6rem">
   <button class="btn bgold" style="font-size:.72rem;padding:.3rem .6rem" onclick="toggleMaintenance(true)">🔧 ON</button>
   <button class="btn bd" style="font-size:.72rem;padding:.3rem .6rem" onclick="toggleMaintenance(false)">OFF</button>
+  <button class="btn bred" style="font-size:.72rem;padding:.3rem .6rem" onclick="showOwnerDash()">Dashboard</button>
 </div>
+
 <div class="bottom-nav">
   <button class="bnav-btn active" id="bnav-home" onclick="showHome()"><span>🏠</span>Beranda</button>
-  <button class="bnav-btn" id="bnav-store" onclick="showMyStore()"><span>🏪</span>Toko Saya</button>
+  <button class="bnav-btn" id="bnav-store" onclick="showMyStore()"><span>🏪</span>Toko</button>
   <button class="bnav-btn" id="bnav-dm" onclick="showDM()"><span>💬</span>DM</button>
-  <button class="bnav-btn" id="bnav-tweet" onclick="showTweet()"><span>📢</span>Tweet</button>
+  <button class="bnav-btn" id="bnav-profile" onclick="showProfile()"><span>👤</span>Profil</button>
 </div>
 
 <script>
-const API = (path, body) => fetch('/api/' + path, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)}).then(r => r.json());
-
-async function checkMaintenance() {
-  const d = await fetch('/api/maintenance').then(r => r.json());
-  if (d.active) {
-    document.body.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;min-height:100vh;background:#09090f;color:#e8e8f0;text-align:center;padding:2rem"><div><div style="font-size:3rem;margin-bottom:1rem">🔧</div><h2 style="color:#6c63ff">Sundies</h2><p style="color:#7a7a9a;max-width:360px;margin:.5rem auto">' + (d.message || 'Layanan sedang dalam pemeliharaan.') + '</p><p style="color:#7a7a9a;font-size:.8rem;margin-top:1rem">Diperbarui: ' + new Date(d.updatedAt).toLocaleString("id-ID") + '</p></div></div>';
-    return true;
-  }
-  return false;
-}
-
-function downloadBackup() {
-  if (!currentAddr || !currentAnchor) return;
-  const data = {
-    address: currentAddr,
-    anchorKey: currentAnchor,
-    keyType: localStorage.getItem('sundies_keytype') || '',
-    savedAt: new Date().toISOString(),
-    warning: 'Simpan file ini dengan aman. Jangan bagikan ke siapapun.'
-  };
-  const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = 'sundies-backup-' + currentAddr.slice(0,8) + '.json';
-  a.click();
-}
+const API = async (path, body, method='POST') => {
+  const r = await fetch('/api/' + path, {method, headers:{'Content-Type':'application/json'}, body: method==='GET'?undefined:JSON.stringify(body)});
+  return r.json();
+};
 
 let currentAddr = localStorage.getItem('sundies_addr') || '';
 let currentAnchor = localStorage.getItem('sundies_anchor') || '';
-let pendingPaymentId = null;
-let pollInterval = null;
+let currentRoom = null;
+let roomPollTimer = null;
+
+async function checkMaintenance() {
+  try {
+    const d = await fetch('/api/maintenance').then(r=>r.json());
+    if (d.active) {
+      document.body.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;min-height:100vh;background:linear-gradient(135deg,#1a1a2e,#16213e,#0f3460);color:#e8e8f0;text-align:center;padding:2rem"><div><div style="font-size:4rem;margin-bottom:1rem">🔧</div><h2 style="background:linear-gradient(135deg,#6c63ff,#e94560);-webkit-background-clip:text;-webkit-text-fill-color:transparent;font-size:2rem">Sundies</h2><p style="color:#a0a0c0;max-width:360px;margin:.75rem auto 0">${d.message||'Layanan sedang dalam pemeliharaan.'}</p></div></div>`;
+      return true;
+    }
+  } catch {}
+  return false;
+}
 
 function show(id) {
-  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
   document.getElementById(id).classList.add('active');
-  document.querySelectorAll('.bnav-btn').forEach(b => b.classList.remove('active'));
-  const map = {'screen-home':'bnav-home','screen-my-store':'bnav-store','screen-dm':'bnav-dm','screen-tweet':'bnav-tweet'};
+  document.querySelectorAll('.bnav-btn').forEach(b=>b.classList.remove('active'));
+  const map={'screen-home':'bnav-home','screen-my-store':'bnav-store','screen-dm':'bnav-dm'};
   if (map[id]) document.getElementById(map[id]).classList.add('active');
+  if (roomPollTimer && id !== 'screen-room') { clearInterval(roomPollTimer); roomPollTimer = null; }
 }
 
 function updateNavAddr() {
-  if (currentAddr) document.getElementById('nav-addr').textContent = currentAddr.slice(0,10) + '...' + currentAddr.slice(-6);
+  if (currentAddr) document.getElementById('nav-addr').textContent = currentAddr.slice(0,10)+'...'+currentAddr.slice(-6);
+}
+
+function downloadBackup() {
+  const data = {address:currentAddr,anchorKey:currentAnchor,keyType:localStorage.getItem('sundies_keytype')||'',savedAt:new Date().toISOString(),warning:'Simpan aman. Jangan bagikan.'};
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+  a.download = 'sundies-backup-'+currentAddr.slice(0,8)+'.json';
+  a.click();
 }
 
 async function generateAddr() {
@@ -240,18 +236,16 @@ async function generateAddr() {
     localStorage.setItem('sundies_anchor', d.anchor);
     localStorage.setItem('sundies_keytype', d.keyType);
     updateNavAddr();
+    downloadBackup();
     showHome();
-  } else {
-    document.getElementById('auth-msg').textContent = d.error || 'Gagal.';
-  }
+  } else { document.getElementById('auth-msg').textContent = d.error||'Gagal.'; }
 }
 
 function loginExisting() {
   const addr = document.getElementById('existing-addr').value.trim();
   const anchor = document.getElementById('existing-anchor').value.trim();
-  if (!addr || !anchor) { document.getElementById('auth-msg').textContent = 'Isi alamat dan anchor key.'; return; }
-  currentAddr = addr;
-  currentAnchor = anchor;
+  if (!addr||!anchor) { document.getElementById('auth-msg').textContent = 'Isi semua field.'; return; }
+  currentAddr = addr; currentAnchor = anchor;
   localStorage.setItem('sundies_addr', addr);
   localStorage.setItem('sundies_anchor', anchor);
   updateNavAddr();
@@ -260,33 +254,64 @@ function loginExisting() {
 
 async function showHome() {
   show('screen-home');
-  await searchStores();
+  switchTab('market');
+  loadBalance();
+  checkOwnerBar();
+}
+
+function switchTab(tab) {
+  ['market','rooms','escrow'].forEach(t => {
+    document.getElementById('tab-'+t+'-content').style.display = t===tab?'block':'none';
+    document.getElementById('tab-'+t).classList.toggle('active', t===tab);
+  });
+  if (tab==='market') searchStores();
+  if (tab==='rooms') loadRooms();
+  if (tab==='escrow') loadEscrows();
+}
+
+async function loadBalance() {
+  if (!currentAddr) return;
+  const d = await API('balance', {action:'get', sai288Addr: currentAddr});
+  if (d.success && d.balance > 0) {
+    document.getElementById('balance-section').style.display = 'block';
+    document.getElementById('balance-display').textContent = d.balance.toLocaleString() + ' sat';
+    document.getElementById('nav-balance').style.display = 'block';
+    document.getElementById('nav-balance').textContent = '₿ '+d.balance.toLocaleString();
+    const nextPayout = d.nextPayoutAt ? new Date(d.nextPayoutAt).toLocaleDateString('id-ID') : '-';
+    document.getElementById('payout-info').textContent = 'Pencairan berikutnya: '+nextPayout+' (min 200.000 sat)';
+  }
+}
+
+async function requestPayout() {
+  const btc = prompt('Masukkan alamat Bitcoin untuk pencairan:');
+  if (!btc) return;
+  const d = await API('balance', {action:'request_payout', sai288Addr: currentAddr, btcAddr: btc});
+  alert(d.success ? 'Permintaan pencairan diterima. Diproses hari ke-7.' : (d.error||'Gagal.'));
 }
 
 async function searchStores() {
-  const search = document.getElementById('search-input')?.value || '';
-  const category = document.getElementById('cat-filter')?.value || '';
-  const d = await API('store', { action: 'list', search, category });
+  const search = document.getElementById('search-input')?.value||'';
+  const category = document.getElementById('cat-filter')?.value||'';
+  const d = await API('store', {action:'list', search, category});
   const list = document.getElementById('store-list');
   const msg = document.getElementById('home-msg');
-  if (!d.success || !d.stores.length) { list.innerHTML = ''; msg.textContent = 'Belum ada toko.'; return; }
-  msg.textContent = '';
-  list.innerHTML = d.stores.map(s => `
+  if (!d.success||!d.stores?.length) { list.innerHTML=''; msg.textContent='Belum ada toko.'; return; }
+  msg.textContent='';
+  list.innerHTML = d.stores.map(s=>`
     <div class="card store-card" onclick="viewStore('${s.id}')">
-      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:.5rem">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:.5rem">
         <div style="flex:1">
-          <div style="font-weight:600;font-size:.95rem">${s.name}</div>
-          <div style="color:var(--m);font-size:.8rem;margin:.2rem 0">${s.description || ''}</div>
-          <div style="margin-top:.4rem">
-            <span class="tag">${s.category}</span>
-            ${s.location ? `<span class="tag">📍 ${s.location}</span>` : ''}
-            ${s.priceRange ? `<span class="tag">${s.priceRange}</span>` : ''}
+          <div style="font-weight:700;font-size:.95rem">${s.name}</div>
+          <div style="color:var(--m);font-size:.8rem;margin:.2rem 0">${s.description||''}</div>
+          <div style="margin-top:.4rem;display:flex;flex-wrap:wrap;gap:.3rem">
+            <span class="badge badge-free">${s.category}</span>
+            ${s.location?`<span class="badge" style="background:rgba(255,255,255,.08);color:var(--m)">📍 ${s.location}</span>`:''}
+            ${s.priceRange?`<span class="badge" style="background:rgba(249,158,11,.1);color:var(--gold)">${s.priceRange}</span>`:''}
           </div>
         </div>
-        <div style="text-align:right;min-width:60px">
-          <div class="badge-level ${s.level}">${s.level}</div>
-          <div class="star" style="margin-top:.3rem">${'★'.repeat(Math.round(s.rating))}${'☆'.repeat(5-Math.round(s.rating))}</div>
-          <div style="font-size:.65rem;color:var(--m)">${s.reviewCount || 0} ulasan</div>
+        <div style="text-align:right">
+          <div class="badge badge-paid">${s.level||'easy'}</div>
+          <div style="font-size:.7rem;color:var(--m);margin-top:.3rem">⭐ ${(s.rating||0).toFixed(1)}</div>
         </div>
       </div>
     </div>
@@ -294,36 +319,306 @@ async function searchStores() {
 }
 
 async function viewStore(id) {
-  const d = await API('store', { action: 'get', storeId: id });
+  const d = await API('store', {action:'get', storeId: id});
   if (!d.success) return;
   const s = d.store;
   show('screen-store-detail');
   document.getElementById('store-detail-content').innerHTML = `
-    <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:flex-start">
-        <div>
-          <div style="font-weight:700;font-size:1.1rem">${s.name}</div>
-          <span class="badge-level ${s.level}">${s.level}</span>
-          ${s.verified ? '<span style="color:var(--g);font-size:.75rem;margin-left:.4rem">✓ Terverifikasi</span>' : ''}
-        </div>
-        <div class="star" style="font-size:1rem">${'★'.repeat(Math.round(s.rating))}</div>
+    <div class="card card-glow">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:.75rem">
+        <div><h4 style="margin-bottom:.3rem">${s.name}</h4><span class="badge badge-paid">${s.level||'easy'}</span> ${s.verified?'<span style="color:var(--g);font-size:.75rem">✓ Verified</span>':''}</div>
+        <div style="font-size:1.2rem">⭐ ${(s.rating||0).toFixed(1)}</div>
       </div>
-      <div style="color:var(--m);font-size:.85rem;margin:.75rem 0">${s.description || ''}</div>
-      ${s.about ? `<div style="font-size:.85rem;margin-bottom:.75rem"><b>Tentang seller:</b> ${s.about}</div>` : ''}
-      <div style="font-size:.8rem;color:var(--m)">
-        ${s.category ? `<div>📦 ${s.category}</div>` : ''}
-        ${s.location ? `<div>📍 ${s.location}</div>` : ''}
-        ${s.priceRange ? `<div>💰 ${s.priceRange}</div>` : ''}
-        ${s.openHour ? `<div>🕐 Buka: ${s.openHour} — ${s.closeHour || 'tidak diketahui'}</div>` : ''}
-        ${s.websiteUrl ? `<div>🔗 <a href="${s.websiteUrl}" target="_blank" style="color:var(--p)">${s.websiteUrl}</a></div>` : ''}
-        ${s.contact?.length ? `<div>📞 ${s.contact.join(', ')}</div>` : ''}
+      <p style="color:var(--m);font-size:.85rem;margin-bottom:.75rem">${s.description||''}</p>
+      ${s.about?`<p style="font-size:.85rem;margin-bottom:.75rem"><b>Tentang seller:</b> ${s.about}</p>`:''}
+      <div style="font-size:.82rem;color:var(--m);margin-bottom:.75rem">
+        ${s.category?`<div>📦 ${s.category}</div>`:''}
+        ${s.location?`<div>📍 ${s.location}</div>`:''}
+        ${s.priceRange?`<div>💰 ${s.priceRange}</div>`:''}
+        ${s.openHour?`<div>🕐 ${s.openHour} – ${s.closeHour||'?'}</div>`:''}
+        ${s.websiteUrl?`<div>🔗 <a href="${s.websiteUrl}" target="_blank" style="color:var(--p)">${s.websiteUrl}</a></div>`:''}
+        ${s.contact?.length?`<div>📞 ${s.contact.join(', ')}</div>`:''}
       </div>
-      <div style="margin-top:.75rem;display:flex;gap:.5rem">
+      <div style="display:flex;gap:.5rem;flex-wrap:wrap">
         <button class="btn bp" onclick="startDMTo('${s.sai288Addr}')">💬 DM Seller</button>
-        <button class="btn bd" onclick="verifyStore('${s.id}')">🔍 Verifikasi</button>
+        <button class="btn bgold" onclick="createEscrowWith('${s.sai288Addr}','${s.name}')">🔒 Buat Deal</button>
       </div>
     </div>
+    <div id="store-products" style="margin-top:.5rem"></div>
   `;
+  const pd = await API('product', {action:'list_store', storeId: id});
+  if (pd.success && pd.products?.length) {
+    document.getElementById('store-products').innerHTML = '<div class="section-title">Produk & Jasa</div>' +
+      pd.products.map(p=>`<div class="card"><div style="display:flex;justify-content:space-between"><div><div style="font-weight:600">${p.name}</div><div style="color:var(--m);font-size:.8rem">${p.description||''}</div></div><div style="text-align:right"><div style="color:var(--gold);font-weight:700">${p.priceSatoshi.toLocaleString()} sat</div><div style="font-size:.7rem;color:var(--m)">${p.isDigital?'Digital':'Fisik'}</div></div></div><button class="btn bp" style="margin-top:.5rem;font-size:.78rem" onclick="buyProduct('${p.id}','${p.priceSatoshi}')">Beli via Escrow</button></div>`).join('');
+  }
+}
+
+async function buyProduct(productId, priceSat) {
+  const storeAddr = document.querySelector('#store-detail-content .btn.bp')?.getAttribute('onclick')?.match(/'([^']+)'/)?.[1];
+  alert('Membuat escrow untuk pembelian...\nSistem akan memotong fee 2-5% saat transaksi selesai.');
+}
+
+async function loadRooms() {
+  const d = await API('room', {action:'list', sai288Addr: currentAddr});
+  const list = document.getElementById('rooms-list');
+  if (!d.success||!d.rooms?.length) { list.innerHTML='<div style="color:var(--m);text-align:center;padding:1.5rem">Belum ada room. Buat yang pertama!</div>'; return; }
+  list.innerHTML = d.rooms.map(r=>`
+    <div class="card ${r.type==='deal'?'deal-room':'gossip-room'}" style="cursor:pointer" onclick="openRoom('${r.id}')">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start">
+        <div><div style="font-weight:600">${r.name}</div><div style="color:var(--m);font-size:.78rem;margin-top:.2rem">${r.memberCount||1} anggota · ${r.type==='deal'?'Deal Room':'Gossip Room'}</div></div>
+        <span class="badge ${r.type==='deal'?'badge-escrow':'badge-free'}">${r.type==='deal'?'💼 Deal':'💬 Gossip'}</span>
+      </div>
+      ${r.ticketPrice?`<div style="font-size:.78rem;color:var(--gold);margin-top:.4rem">Tiket: ${r.ticketPrice.toLocaleString()} sat · Fee masuk 10%</div>`:''}
+    </div>
+  `).join('');
+}
+
+function showCreateRoom() {
+  const type = confirm('Buat Deal Room? (OK=Deal, Batal=Gossip)') ? 'deal' : 'gossip';
+  const name = prompt('Nama room:');
+  if (!name) return;
+  const ticketPrice = type==='gossip' ? parseInt(prompt('Harga tiket (satoshi, 0=gratis):') || '0') : 0;
+  API('room', {action:'create', sai288Addr: currentAddr, name, type, ticketPrice}).then(d => {
+    if (d.success) loadRooms();
+    else alert(d.error||'Gagal.');
+  });
+}
+
+async function openRoom(id) {
+  const d = await API('room', {action:'get', sai288Addr: currentAddr, roomId: id});
+  if (!d.success) { alert(d.error||'Gagal masuk room.'); return; }
+  currentRoom = d.room;
+  document.getElementById('room-name').textContent = d.room.name;
+  document.getElementById('room-info').textContent = d.room.memberCount + ' anggota · ' + (d.room.type==='deal'?'Deal Room':'Gossip Room');
+  document.getElementById('room-badge').innerHTML = `<span class="badge ${d.room.type==='deal'?'badge-escrow':'badge-free'}">${d.room.type==='deal'?'💼':'💬'}</span>`;
+  show('screen-room');
+  loadRoomMessages(id);
+  roomPollTimer = setInterval(() => loadRoomMessages(id), 5000);
+}
+
+async function loadRoomMessages(id) {
+  const d = await API('room', {action:'messages', sai288Addr: currentAddr, roomId: id});
+  if (!d.success) return;
+  const wrap = document.getElementById('room-messages');
+  wrap.innerHTML = (d.messages||[]).map(m => {
+    const mine = m.from === currentAddr;
+    const short = m.from.slice(0,8)+'...'+m.from.slice(-4);
+    return `<div><div class="msg-bubble ${mine?'msg-mine':'msg-theirs'}">${!mine?`<div style="font-size:.65rem;opacity:.6;margin-bottom:.2rem">${short}</div>`:''}${m.text}<div style="font-size:.6rem;opacity:.5;margin-top:.2rem;text-align:right">${new Date(m.ts).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})}</div></div></div>`;
+  }).join('');
+  wrap.scrollTop = wrap.scrollHeight;
+}
+
+async function sendRoomMsg() {
+  if (!currentRoom) return;
+  const text = document.getElementById('room-input').value.trim();
+  if (!text) return;
+  document.getElementById('room-input').value = '';
+  await API('room', {action:'send', sai288Addr: currentAddr, roomId: currentRoom.id, text});
+  loadRoomMessages(currentRoom.id);
+}
+
+async function loadEscrows() {
+  const d = await API('escrow', {action:'list', sai288Addr: currentAddr});
+  const list = document.getElementById('escrow-list');
+  if (!d.success||!d.escrows?.length) { list.innerHTML='<div style="color:var(--m);text-align:center;padding:1.5rem">Belum ada deal aktif.</div>'; return; }
+  list.innerHTML = d.escrows.map(e=>`
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start">
+        <div><div style="font-weight:600">${e.title}</div><div style="color:var(--m);font-size:.78rem;margin-top:.2rem">${e.amountSat.toLocaleString()} sat · Fee ${e.feePct}%</div></div>
+        <span class="escrow-status escrow-${e.status}">${e.status}</span>
+      </div>
+      <div style="margin-top:.75rem;display:flex;gap:.4rem;flex-wrap:wrap">
+        ${e.status==='funded'&&e.sellerAddr===currentAddr?`<button class="btn bg" style="font-size:.75rem" onclick="confirmEscrow('${e.id}')">✓ Konfirmasi Selesai</button>`:''}
+        ${e.status==='funded'?`<button class="btn bred" style="font-size:.75rem" onclick="disputeEscrow('${e.id}')">⚠ Dispute</button>`:''}
+      </div>
+    </div>
+  `).join('');
+}
+
+function showCreateEscrow() {
+  createEscrowWith('', '');
+}
+
+function createEscrowWith(sellerAddr, sellerName) {
+  const title = prompt('Judul deal:') || 'Deal';
+  const amountSat = parseInt(prompt('Jumlah (satoshi):') || '0');
+  const seller = sellerAddr || prompt('Alamat SAI-288 seller:');
+  const feePct = 2;
+  if (!amountSat||!seller) return;
+  API('escrow', {action:'create', sai288Addr: currentAddr, title, amountSat, sellerAddr: seller, feePct}).then(d => {
+    if (d.success) { alert('Deal dibuat. ID: '+d.escrowId+'\nKirim '+amountSat+' sat ke: '+d.depositAddr); loadEscrows(); }
+    else alert(d.error||'Gagal.');
+  });
+}
+
+async function confirmEscrow(id) {
+  const d = await API('escrow', {action:'confirm', sai288Addr: currentAddr, escrowId: id});
+  if (d.success) { alert('Deal dikonfirmasi. Dana akan dicairkan setelah fee dipotong.'); loadEscrows(); }
+  else alert(d.error||'Gagal.');
+}
+
+async function disputeEscrow(id) {
+  const reason = prompt('Alasan dispute:');
+  if (!reason) return;
+  const d = await API('escrow', {action:'dispute', sai288Addr: currentAddr, escrowId: id, reason});
+  if (d.success) alert('Dispute dibuka. Owner akan meninjau.');
+  loadEscrows();
+}
+
+async function showMyStore() {
+  if (!currentAddr) { show('screen-auth'); return; }
+  show('screen-my-store');
+  const area = document.getElementById('store-setup-area');
+  area.innerHTML = '<div style="color:var(--m);text-align:center;padding:2rem">Loading...</div>';
+  const d = await API('store', {action:'my_store', sai288Addr: currentAddr});
+  if (d.success) {
+    const s = d.store;
+    const prog = Math.min(100, Math.floor((s.salesCount||0)/10*100));
+    area.innerHTML = `
+      <div class="card card-glow">
+        <div style="font-weight:700;font-size:1.1rem;margin-bottom:.3rem">${s.name}</div>
+        <span class="badge badge-paid">${s.level||'easy'} · Komisi ${s.commission||20}%</span>
+        <div style="margin:.75rem 0">
+          <div style="font-size:.78rem;color:var(--m);margin-bottom:.3rem">Progress (${s.salesCount||0}/10 penjualan)</div>
+          <div class="progress-bar"><div class="progress-fill" style="width:${prog}%"></div></div>
+          <div style="font-size:.7rem;color:var(--m);margin-top:.25rem">${prog}% selesai</div>
+        </div>
+        ${s.salesCount>=10?`<button class="btn bg" style="width:100%;margin-bottom:.5rem" onclick="claimProgress()">🎉 Klaim Komisi</button>`:''}
+        <button class="btn bd" style="width:100%;font-size:.8rem" onclick="showAddProduct()">+ Tambah Produk</button>
+      </div>
+      <div id="my-products"></div>
+    `;
+    loadMyProducts(d.store.id);
+  } else {
+    const paid = await API('payment', {action:'check_paid', sai288Addr: currentAddr});
+    if (paid.paid) {
+      area.innerHTML = `<div class="card card-glow"><div style="font-weight:600;margin-bottom:.75rem">Setup Toko</div>${storeFormHTML()}</div>`;
+    } else {
+      const pricing = await API('pricing', {});
+      area.innerHTML = `
+        <div class="card card-glow" style="text-align:center;padding:2rem">
+          <div style="font-size:2.5rem;margin-bottom:.5rem">🏪</div>
+          <div style="font-weight:700;font-size:1.1rem;margin-bottom:.5rem">Buka Toko di Sundies</div>
+          <div style="color:var(--m);font-size:.85rem;margin-bottom:1rem">Sekali bayar, lifetime. Komisi 20% dari sistem saat progress tercapai.</div>
+          <div style="font-size:1.5rem;font-weight:800;color:var(--gold);margin-bottom:1rem">Rp${(pricing.price||480000).toLocaleString('id-ID')}</div>
+          <button class="btn bp" style="width:100%" onclick="startPayment()">Bayar & Buka Toko</button>
+        </div>
+        <div id="payment-panel" style="display:none"></div>
+      `;
+    }
+  }
+}
+
+function storeFormHTML() {
+  return `<input id="s-name" placeholder="Nama Toko *">
+<select id="s-cat"><option value="general">Pilih Kategori</option><option value="fashion">Fashion</option><option value="elektronik">Elektronik</option><option value="makanan">Makanan & Minuman</option><option value="jasa">Jasa</option><option value="digital">Digital</option><option value="lainnya">Lainnya</option></select>
+<textarea id="s-desc" placeholder="Deskripsi singkat" rows="2"></textarea>
+<textarea id="s-about" placeholder="Tentang seller (boleh anonim)" rows="2"></textarea>
+<input id="s-website" placeholder="Link website / sosmed (opsional)">
+<input id="s-price" placeholder="Rentang harga, misal: 10.000 – 500.000 sat">
+<input id="s-open" placeholder="Jam buka">
+<input id="s-close" placeholder="Jam tutup (atau: tidak diketahui)">
+<input id="s-loc" placeholder="Lokasi (wajib untuk produk fisik)">
+<input id="s-contact" placeholder="Kontak (maks 3, pisah koma)">
+<button class="btn bp" style="width:100%" onclick="createStore()">Buat Toko</button>
+<div id="create-store-msg" style="font-size:.8rem;margin-top:.4rem"></div>`;
+}
+
+async function loadMyProducts(storeId) {
+  const d = await API('product', {action:'list_store', storeId});
+  const el = document.getElementById('my-products');
+  if (!el) return;
+  if (!d.success||!d.products?.length) { el.innerHTML='<div style="color:var(--m);font-size:.85rem;text-align:center;padding:1rem">Belum ada produk.</div>'; return; }
+  el.innerHTML = '<div class="section-title">Produk Saya</div>' + d.products.map(p=>`<div class="card"><div style="display:flex;justify-content:space-between"><div><div style="font-weight:600">${p.name}</div><div style="color:var(--m);font-size:.78rem">${p.soldCount||0} terjual</div></div><div style="color:var(--gold);font-weight:700">${p.priceSatoshi.toLocaleString()} sat</div></div></div>`).join('');
+}
+
+function showAddProduct() {
+  const name = prompt('Nama produk/jasa:');
+  const price = parseInt(prompt('Harga (satoshi):') || '0');
+  const desc = prompt('Deskripsi (opsional):') || '';
+  const isDigital = confirm('Produk digital? (OK=Ya)');
+  if (!name||!price) return;
+  API('product', {action:'add', sai288Addr: currentAddr, name, priceSatoshi: price, description: desc, isDigital}).then(d => {
+    if (d.success) showMyStore();
+    else alert(d.error||'Gagal.');
+  });
+}
+
+async function claimProgress() {
+  const btc = prompt('Alamat Bitcoin kamu untuk komisi:');
+  if (!btc) return;
+  const totalSat = parseInt(prompt('Total penjualan kamu dalam satoshi:') || '0');
+  const d = await API('commission', {action:'claim_progress', sai288Addr: currentAddr, btcAddr: btc, totalSalesSatoshi: totalSat});
+  alert(d.message || d.error || 'OK');
+}
+
+async function startPayment() {
+  document.getElementById('payment-panel').style.display = 'block';
+  const addrs = await API('payment', {action:'get_addresses'});
+  const pricing = await API('pricing', {});
+  document.getElementById('payment-panel').innerHTML = `
+    <div class="card"><div style="font-weight:600;margin-bottom:.75rem">Pilih Alamat Bitcoin Pembayaran</div>
+    ${(addrs.addresses||[]).map(a=>`<div class="card" style="cursor:pointer" onclick="selectBtcPayment('${a.id}','${a.btc}','${a.label}')"><div style="font-weight:500">${a.label}</div><div class="addr">${a.btc}</div></div>`).join('')}
+    </div>
+    <div id="payment-qr" style="display:none" class="card">
+      <div style="font-size:.8rem;color:var(--m);margin-bottom:.5rem">Kirim tepat <b id="min-sat" style="color:var(--gold)"></b> sat ke:</div>
+      <div class="addr" id="pay-btc-addr" style="background:rgba(255,255,255,.05);padding:.5rem;border-radius:6px;margin-bottom:.75rem"></div>
+      <button class="btn bp" style="width:100%;margin-bottom:.4rem" onclick="checkPaymentStatus()">Cek Pembayaran</button>
+      <div id="pay-status" style="text-align:center;font-size:.8rem;color:var(--m)"></div>
+    </div>
+  `;
+}
+
+let pendingPaymentId = null;
+let payPollTimer = null;
+
+async function selectBtcPayment(id, btc, label) {
+  const d = await API('payment', {action:'init_payment', sai288Addr: currentAddr, selectedBtc: btc});
+  if (!d.success) { alert(d.error||'Gagal.'); return; }
+  pendingPaymentId = d.pendingId;
+  document.getElementById('min-sat').textContent = d.minSatoshi.toLocaleString();
+  document.getElementById('pay-btc-addr').textContent = btc;
+  document.getElementById('payment-qr').style.display = 'block';
+  document.getElementById('pay-status').textContent = 'Menunggu pembayaran...';
+  payPollTimer = setInterval(checkPaymentStatus, 15000);
+}
+
+async function checkPaymentStatus() {
+  if (!pendingPaymentId) return;
+  const d = await API('payment', {action:'check_payment', pendingId: pendingPaymentId});
+  if (d.status==='confirmed') {
+    clearInterval(payPollTimer);
+    document.getElementById('pay-status').textContent = '✓ Terkonfirmasi!';
+    document.getElementById('pay-status').style.color = 'var(--g)';
+    setTimeout(showMyStore, 1500);
+  } else {
+    document.getElementById('pay-status').textContent = 'Belum terdeteksi. Auto-cek setiap 15 detik...';
+  }
+}
+
+async function createStore() {
+  const name = document.getElementById('s-name')?.value.trim();
+  if (!name) { document.getElementById('create-store-msg').textContent = 'Nama toko wajib.'; return; }
+  const contact = (document.getElementById('s-contact')?.value||'').split(',').map(c=>c.trim()).filter(Boolean).slice(0,3);
+  const d = await API('store', {action:'create', sai288Addr: currentAddr, name,
+    category: document.getElementById('s-cat')?.value,
+    description: document.getElementById('s-desc')?.value,
+    about: document.getElementById('s-about')?.value,
+    websiteUrl: document.getElementById('s-website')?.value,
+    priceRange: document.getElementById('s-price')?.value,
+    openHour: document.getElementById('s-open')?.value,
+    closeHour: document.getElementById('s-close')?.value,
+    location: document.getElementById('s-loc')?.value,
+    contact,
+  });
+  if (d.success) showMyStore();
+  else document.getElementById('create-store-msg').textContent = d.error||'Gagal.';
+}
+
+async function showDM() {
+  if (!currentAddr) { show('screen-auth'); return; }
+  show('screen-dm');
+  loadInbox();
 }
 
 function startDMTo(addr) {
@@ -333,197 +628,55 @@ function startDMTo(addr) {
   loadInbox();
 }
 
-async function showMyStore() {
-  if (!currentAddr) { show('screen-auth'); return; }
-  show('screen-my-store');
-  const d = await API('store', { action: 'my_store', sai288Addr: currentAddr });
-  if (d.success) {
-    document.getElementById('no-store-panel').style.display = 'none';
-    document.getElementById('payment-panel').style.display = 'none';
-    document.getElementById('create-store-panel').style.display = 'none';
-    document.getElementById('my-store-panel').style.display = 'block';
-    const s = d.store;
-    document.getElementById('my-store-content').innerHTML = `
-      <div class="card">
-        <div style="font-weight:700;font-size:1rem;margin-bottom:.5rem">${s.name}</div>
-        <div class="badge-level ${s.level}">${s.level} — Komisi ${s.commission}%</div>
-        <div style="color:var(--m);font-size:.8rem;margin:.5rem 0">${s.description || ''}</div>
-        <div style="font-size:.8rem;margin-bottom:.75rem">
-          <div>📦 ${s.category}</div>
-          ${s.salesCount ? `<div>🛍 ${s.salesCount} penjualan</div>` : ''}
-          ${s.warningCount ? `<div style="color:#ef4444">⚠️ ${s.warningCount} peringatan</div>` : ''}
-        </div>
-        <button class="btn bd" style="font-size:.78rem" onclick="editStore()">Edit Toko</button>
-      </div>
-    `;
-  } else {
-    const paid = await checkPaidStatus();
-    if (paid) {
-      document.getElementById('no-store-panel').style.display = 'none';
-      document.getElementById('payment-panel').style.display = 'none';
-      document.getElementById('create-store-panel').style.display = 'block';
-    } else {
-      document.getElementById('no-store-panel').style.display = 'block';
-      document.getElementById('payment-panel').style.display = 'none';
-      document.getElementById('create-store-panel').style.display = 'none';
-      document.getElementById('my-store-panel').style.display = 'none';
-    }
-  }
-}
-
-async function checkPaidStatus() {
-  const d = await API('payment', { action: 'check_paid', sai288Addr: currentAddr });
-  return d.paid;
-}
-
-async function startPayment() {
-  document.getElementById('no-store-panel').style.display = 'none';
-  document.getElementById('payment-panel').style.display = 'block';
-  const d = await API('payment', { action: 'get_addresses' });
-  if (!d.success) return;
-  document.getElementById('btc-list').innerHTML = d.addresses.map(a => `
-    <div class="card" style="cursor:pointer;margin-bottom:.5rem" onclick="selectBtc('${a.id}','${a.btc}','${a.label}')">
-      <div style="font-weight:500;font-size:.85rem">${a.label}</div>
-      <div class="addr">${a.btc}</div>
-    </div>
-  `).join('');
-}
-
-async function selectBtc(id, btc, label) {
-  const d = await API('payment', { action: 'init_payment', sai288Addr: currentAddr, selectedBtc: btc });
-  if (!d.success) { alert(d.error); return; }
-  pendingPaymentId = d.pendingId;
-  document.getElementById('selected-btc-addr').textContent = btc;
-  document.getElementById('min-amount').textContent = d.minSatoshi.toLocaleString();
-  document.getElementById('payment-qr').style.display = 'block';
-  document.getElementById('payment-status').textContent = 'Menunggu pembayaran...';
-  pollInterval = setInterval(checkPayment, 15000);
-}
-
-async function checkPayment() {
-  if (!pendingPaymentId) return;
-  const d = await API('payment', { action: 'check_payment', pendingId: pendingPaymentId });
-  if (d.status === 'confirmed') {
-    clearInterval(pollInterval);
-    document.getElementById('payment-status').textContent = 'Pembayaran terkonfirmasi!';
-    document.getElementById('payment-status').style.color = 'var(--g)';
-    setTimeout(() => {
-      document.getElementById('payment-panel').style.display = 'none';
-      document.getElementById('create-store-panel').style.display = 'block';
-    }, 1500);
-  } else {
-    document.getElementById('payment-status').textContent = 'Belum terdeteksi. Cek lagi otomatis setiap 15 detik...';
-  }
-}
-
-async function createStore() {
-  const name = document.getElementById('s-name').value.trim();
-  if (!name) { document.getElementById('create-store-msg').textContent = 'Nama toko wajib diisi.'; return; }
-  const contact = document.getElementById('s-contact').value.split(',').map(c => c.trim()).filter(Boolean).slice(0,3);
-  const d = await API('store', {
-    action: 'create', sai288Addr: currentAddr,
-    name, category: document.getElementById('s-cat').value,
-    description: document.getElementById('s-desc').value,
-    about: document.getElementById('s-about').value,
-    websiteUrl: document.getElementById('s-website').value,
-    priceRange: document.getElementById('s-price').value,
-    openHour: document.getElementById('s-open').value,
-    closeHour: document.getElementById('s-close').value,
-    location: document.getElementById('s-loc').value,
-    contact,
-  });
-  if (d.success) { showMyStore(); }
-  else { document.getElementById('create-store-msg').textContent = d.error || 'Gagal.'; }
-}
-
-function editStore() { document.getElementById('create-store-panel').style.display = 'block'; }
-
-async function verifyStore(id) { alert('Verifikasi AI sedang diproses untuk toko ini.'); }
-
-async function showDM() {
-  if (!currentAddr) { show('screen-auth'); return; }
-  show('screen-dm');
-  loadInbox();
-}
-
 async function loadInbox() {
-  const d = await API('dm', { action: 'inbox', sai288Addr: currentAddr });
+  const d = await API('dm', {action:'inbox', sai288Addr: currentAddr});
   const el = document.getElementById('dm-inbox');
-  if (!d.success || !d.messages?.length) { el.textContent = 'Belum ada DM.'; return; }
-  el.innerHTML = d.messages.map(m => `
-    <div style="border-bottom:1px solid var(--b);padding:.5rem 0">
-      <div class="addr">${m.from}</div>
-      <div style="font-size:.85rem;margin:.2rem 0">${m.text}</div>
-      <div style="font-size:.7rem;color:var(--m)">${new Date(m.ts).toLocaleString('id-ID')}</div>
-      ${m.status === 'pending' ? `<button class="btn bg" style="font-size:.72rem;padding:.2rem .5rem;margin-top:.3rem" onclick="acceptDM('${m.id}')">Terima</button>` : ''}
-    </div>
-  `).join('');
+  if (!d.success||!d.messages?.length) { el.textContent='Belum ada DM.'; return; }
+  el.innerHTML = d.messages.map(m=>`<div style="border-bottom:1px solid rgba(255,255,255,.08);padding:.5rem 0"><div class="addr">${m.from}</div><div style="font-size:.85rem;margin:.2rem 0">${m.text}</div><div style="font-size:.7rem;color:var(--m)">${new Date(m.ts).toLocaleString('id-ID')}</div>${m.status==='pending'?`<button class="btn bg" style="font-size:.72rem;padding:.2rem .5rem;margin-top:.3rem" onclick="acceptDM('${m.id}')">Terima</button>`:''}</div>`).join('');
 }
 
 async function sendDM() {
   const target = document.getElementById('dm-target').value.trim();
   const text = document.getElementById('dm-text').value.trim();
-  if (!target || !text) return;
-  const d = await API('dm', { action: 'send', from: currentAddr, to: target, text, anchorKey: currentAnchor });
-  document.getElementById('dm-msg').textContent = d.success ? 'Permintaan DM terkirim.' : (d.error || 'Gagal.');
+  if (!target||!text) return;
+  const d = await API('dm', {action:'send', from: currentAddr, to: target, text});
+  document.getElementById('dm-msg').textContent = d.success ? '✓ Terkirim.' : (d.error||'Gagal.');
 }
 
 async function acceptDM(msgId) {
-  await API('dm', { action: 'accept', sai288Addr: currentAddr, msgId });
+  await API('dm', {action:'accept', sai288Addr: currentAddr, msgId});
   loadInbox();
 }
 
-async function showTweet() {
+function showProfile() {
   if (!currentAddr) { show('screen-auth'); return; }
-  show('screen-tweet');
-  loadTweets();
+  const d = prompt('Profil:\n\nAlamat: '+currentAddr+'\n\nPilih: 1=Download Backup, 2=Logout, 3=Batal');
+  if (d==='1') downloadBackup();
+  else if (d==='2') { localStorage.clear(); location.reload(); }
 }
 
-async function loadTweets() {
-  const d = await API('tweet', { action: 'list', sai288Addr: currentAddr });
-  const list = document.getElementById('tweet-list');
-  if (!d.success || !d.tweets?.length) { list.innerHTML = '<div style="color:var(--m);text-align:center;padding:1rem">Belum ada tweet.</div>'; return; }
-  list.innerHTML = d.tweets.map(t => `
-    <div class="card">
-      <div class="addr" style="margin-bottom:.3rem">${t.from.slice(0,12)}...${t.from.slice(-6)}</div>
-      <div style="font-size:.88rem">${t.text}</div>
-      <div style="font-size:.7rem;color:var(--m);margin-top:.3rem">${new Date(t.ts).toLocaleString('id-ID')}</div>
-      ${t.votes ? `<div style="font-size:.75rem;margin-top:.3rem;color:#ef4444">⚠️ Vote laporan: ${t.votes}</div>` : ''}
-      <button class="btn bd" style="font-size:.7rem;padding:.15rem .4rem;margin-top:.4rem" onclick="voteTweet('${t.id}')">Laporkan Toko</button>
-    </div>
-  `).join('');
-}
-
-async function postTweet() {
-  const text = document.getElementById('tweet-text').value.trim();
-  if (!text) return;
-  await API('tweet', { action: 'post', sai288Addr: currentAddr, text });
-  document.getElementById('tweet-text').value = '';
-  loadTweets();
+function showOwnerDash() {
+  alert('Owner Dashboard — Coming soon.\nAlamat: '+currentAddr);
 }
 
 async function toggleMaintenance(active) {
   const msg = document.getElementById('maint-msg').value.trim();
-  const d = await API('maintenance', { ownerAddr: currentAddr, active, message: msg });
-  alert(d.success ? (active ? 'Maintenance ON' : 'Maintenance OFF') : (d.error || 'Gagal'));
+  const d = await API('maintenance', {ownerAddr: currentAddr, active, message: msg});
+  alert(d.success?(active?'Maintenance ON':'Maintenance OFF'):(d.error||'Gagal'));
 }
 
-async function checkOwnerBar() {
-  const ownerSai288 = '';
-  const bar = document.getElementById('owner-bar');
-  if (bar && currentAddr === localStorage.getItem('sundies_owner')) bar.style.display = 'flex';
+function checkOwnerBar() {
+  const ownerBar = document.getElementById('owner-bar');
+  if (!ownerBar) return;
+  const isOwner = currentAddr && currentAddr === localStorage.getItem('sundies_owner_addr');
+  ownerBar.style.display = isOwner ? 'flex' : 'none';
 }
 
-async function voteTweet(id) {
-  await API('tweet', { action: 'vote', sai288Addr: currentAddr, tweetId: id });
-  loadTweets();
-}
-
-checkMaintenance().then(isMaintenance => {
-  if (isMaintenance) return;
+checkMaintenance().then(isMaint => {
+  if (isMaint) return;
   if (currentAddr) {
     updateNavAddr();
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', showHome);
+    if (document.readyState==='loading') document.addEventListener('DOMContentLoaded', showHome);
     else showHome();
   }
 });
