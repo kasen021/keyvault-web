@@ -185,8 +185,14 @@ select option{background:#1a1a2e;color:var(--t)}
 
 <script>
 const API = async (path, body, method='POST') => {
-  const r = await fetch('/api/' + path, {method, headers:{'Content-Type':'application/json'}, body: method==='GET'?undefined:JSON.stringify(body)});
-  return r.json();
+  const tk = localStorage.getItem('sundies_token') || '';
+  try {
+    const r = await fetch('/api/' + path, {method, headers:{'Content-Type':'application/json','Authorization':'Bearer ' + tk}, body: method==='GET'?undefined:JSON.stringify(body)});
+    if (r.status === 401 && path !== 'session') { localStorage.removeItem('sundies_token'); show('screen-auth'); }
+    return await r.json();
+  } catch (e) {
+    return { success: false, error: 'Gagal terhubung.' };
+  }
 };
 
 let currentAddr = localStorage.getItem('sundies_addr') || '';
@@ -235,19 +241,23 @@ async function generateAddr() {
     localStorage.setItem('sundies_addr', d.address);
     localStorage.setItem('sundies_anchor', d.anchor);
     localStorage.setItem('sundies_keytype', d.keyType);
+    localStorage.setItem('sundies_token', d.token);
     updateNavAddr();
     downloadBackup();
     showHome();
   } else { document.getElementById('auth-msg').textContent = d.error||'Gagal.'; }
 }
 
-function loginExisting() {
-  const addr = document.getElementById('existing-addr').value.trim();
+async function loginExisting() {
+  const addr = document.getElementById('existing-addr').value.trim().toUpperCase();
   const anchor = document.getElementById('existing-anchor').value.trim();
   if (!addr||!anchor) { document.getElementById('auth-msg').textContent = 'Isi semua field.'; return; }
+  const d = await fetch('/api/session', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({address: addr, anchor})}).then(r=>r.json()).catch(()=>({success:false}));
+  if (!d.success) { document.getElementById('auth-msg').textContent = d.error||'Alamat atau Anchor Key salah.'; return; }
   currentAddr = addr; currentAnchor = anchor;
   localStorage.setItem('sundies_addr', addr);
   localStorage.setItem('sundies_anchor', anchor);
+  localStorage.setItem('sundies_token', d.token);
   updateNavAddr();
   showHome();
 }

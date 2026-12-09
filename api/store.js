@@ -1,6 +1,7 @@
+import { withAuth } from './config.js';
 import { redis, genId } from './config.js';
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   const { action, sai288Addr } = req.body;
 
@@ -71,3 +72,5 @@ export default async function handler(req, res) {
 
   return res.status(400).json({ error: 'Unknown action.' });
 }
+
+export default withAuth(handler, ["list", "get"]);

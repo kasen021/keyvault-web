@@ -1,8 +1,9 @@
+import { withAuth } from './config.js';
 import { redis } from './config.js';
 
 const OWNER_SAI288 = process.env.OWNER_SAI288 || '';
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method === 'GET') {
     const raw = await redis.get('sundies:maintenance');
     const data = raw ? JSON.parse(raw) : { active: false };
@@ -15,3 +16,5 @@ export default async function handler(req, res) {
   await redis.set('sundies:maintenance', JSON.stringify(data));
   return res.status(200).json({ success: true, ...data });
 }
+
+export default withAuth(handler, []);

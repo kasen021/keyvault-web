@@ -1,8 +1,9 @@
+import { withAuth } from './config.js';
 import { redis } from './config.js';
 
 function genId(len=12){const c='abcdefghijklmnopqrstuvwxyz0123456789';let id='';for(let i=0;i<len;i++)id+=c[Math.floor(Math.random()*c.length)];return id}
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   const { action, sai288Addr, from, to, text, anchorKey, msgId } = req.body;
 
@@ -37,3 +38,5 @@ export default async function handler(req, res) {
 
   return res.status(400).json({ error: 'Unknown action.' });
 }
+
+export default withAuth(handler, []);

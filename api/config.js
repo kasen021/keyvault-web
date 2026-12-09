@@ -38,3 +38,27 @@ export async function getOwnerBtcAddress() {
   const addrs = await getBtcAddresses();
   return addrs.find(a => a.isOwner) || null;
 }
+
+export async function getSession(req) {
+  const h = req.headers['authorization'] || '';
+  const tk = h.replace(/^Bearer\s+/i, '').trim();
+  if (!tk) return null;
+  const addr = await redis.get('sundies:session:' + tk);
+  return addr || null;
+}
+
+export function withAuth(handler, publicActions = []) {
+  return async function(req, res) {
+    if (req.method !== 'POST') return handler(req, res);
+    req.body = req.body || {};
+    const action = req.body.action;
+    if (publicActions.includes(action)) return handler(req, res);
+    const addr = await getSession(req);
+    if (!addr) return res.status(401).json({ error: 'Sesi tidak valid. Masuk lagi.' });
+    req.body.sai288Addr = addr;
+    req.body.from = addr;
+    req.body.ownerAddr = addr;
+    req.body.buyerAddr = addr;
+    return handler(req, res);
+  };
+}

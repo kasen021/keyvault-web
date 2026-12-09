@@ -1,3 +1,4 @@
+import { withAuth } from './config.js';
 import { redis, getBtcAddresses, STORE_PRICE_IDR, genId } from './config.js';
 
 const IDR_PER_BTC = 1600000000;
@@ -21,7 +22,7 @@ async function pollBtcAddress(btcAddr, since) {
   } catch { return null; }
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   const { action, sai288Addr, selectedBtc, pendingId } = req.body;
 
@@ -65,3 +66,5 @@ export default async function handler(req, res) {
 
   return res.status(400).json({ error: 'Unknown action.' });
 }
+
+export default withAuth(handler, ["get_addresses"]);

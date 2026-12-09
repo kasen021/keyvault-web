@@ -1,3 +1,4 @@
+import { withAuth } from './config.js';
 import { redis } from './config.js';
 import { getCurrentPrice, toSatoshi } from './pricing.js';
 
@@ -22,7 +23,7 @@ async function pollUtxo(btcAddr) {
   return await r.json();
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   const { action, sai288Addr, btcAddr, totalSalesSatoshi, ownerAddr } = req.body;
 
@@ -101,3 +102,5 @@ export default async function handler(req, res) {
 
   return res.status(400).json({ error: 'Unknown action.' });
 }
+
+export default withAuth(handler, []);
