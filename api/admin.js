@@ -1,5 +1,5 @@
-import { withAuth } from './config.js';
-import { redis, genId, getBtcAddresses } from './config.js';
+import { withAuth } from '../lib/config.js';
+import { redis, genId, getBtcAddresses } from '../lib/config.js';
 
 async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });

@@ -1,4 +1,4 @@
-import { redis } from './config.js';
+import { redis } from '../lib/config.js';
 
 const TIERS = [
   { days: 0,  price: 120000 },

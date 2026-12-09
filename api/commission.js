@@ -1,5 +1,5 @@
-import { withAuth } from './config.js';
-import { redis } from './config.js';
+import { withAuth } from '../lib/config.js';
+import { redis } from '../lib/config.js';
 import { getCurrentPrice, toSatoshi } from './pricing.js';
 
 const OWNER_SAI288 = process.env.OWNER_SAI288 || '';

@@ -1,5 +1,5 @@
-import { withAuth } from './config.js';
-import { redis } from './config.js';
+import { withAuth } from '../lib/config.js';
+import { redis } from '../lib/config.js';
 
 function genId(len=10){const c='abcdefghijklmnopqrstuvwxyz0123456789';let id='';for(let i=0;i<len;i++)id+=c[Math.floor(Math.random()*c.length)];return id}
 

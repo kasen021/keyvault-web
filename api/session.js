@@ -1,6 +1,6 @@
-import { sai288Bare, hexDecode, toHex } from './sai288.js';
+import { sai288Bare, hexDecode, toHex } from '../lib/sai288.js';
 import { randomBytes } from 'crypto';
-import { redis } from './config.js';
+import { redis } from '../lib/config.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });

@@ -33,10 +33,6 @@
       "dest": "/api/pricing.js"
     },
     {
-      "src": "/api/config",
-      "dest": "/api/config.js"
-    },
-    {
       "src": "/api/admin",
       "dest": "/api/admin.js"
     },

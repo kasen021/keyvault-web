@@ -1,5 +1,5 @@
-import { withAuth } from './config.js';
-import { redis, getBtcAddresses, STORE_PRICE_IDR, genId } from './config.js';
+import { withAuth } from '../lib/config.js';
+import { redis, getBtcAddresses, STORE_PRICE_IDR, genId } from '../lib/config.js';
 
 const IDR_PER_BTC = 1600000000;
 const MIN_SATOSHI = Math.floor((STORE_PRICE_IDR / IDR_PER_BTC) * 100000000 * 0.95);
