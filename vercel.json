@@ -13,6 +13,10 @@
   ],
   "routes": [
     {
+      "src": "/api/mocca",
+      "dest": "/api/mocca.js"
+    },
+    {
       "src": "/",
       "dest": "/public/mocca.html"
     },

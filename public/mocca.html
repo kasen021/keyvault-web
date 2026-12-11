@@ -106,8 +106,8 @@ input{font:inherit;color:var(--ink);background:var(--card);border:3px solid var(
     <div id="sub" aria-live="polite"></div>
   </div>
   <p class="note">Ketuk tanah untuk berjalan. Ketuk rumah untuk melihat info penjual.</p>
-  <div class="row"><button class="go" onclick="playChlones()">Putar cerita Chlones</button><button onclick="stopAll()">Stop</button><button onclick="playGlosk()">Teaser Glosk</button></div>
-  <div id="card" class="box" hidden></div>
+  <div class="row"><button class="go" onclick="playChlones()">Putar cerita Chlones</button><button onclick="stopAll()">Stop</button><button onclick="playGlosk()">Teaser Glosk</button><button class="go" onclick="openShop()">Toko & Bonus</button></div>
+  <div id="shop" class="box" hidden></div><div id="card" class="box" hidden></div>
   <div id="glosk" class="box" hidden></div>
   <p class="note">Prototipe. Data penjual hanya contoh. Alamat SAI-288, Anchor Key, dan pembayaran belum tersambung.</p>
 </section>
@@ -163,7 +163,7 @@ document.querySelectorAll('[data-g]').forEach(b=>b.classList.toggle('on',b.datas
 document.querySelectorAll('[data-l]').forEach(b=>b.classList.toggle('on',(b.dataset.l==='1')===S.long));
 document.querySelectorAll('[data-r]').forEach(b=>b.classList.toggle('on',b.dataset.r===S.role))}
 function enter(){const nick=$('nick').value.trim()||'Petualang';$('create').hidden=true;$('island').hidden=false;
-$('player').innerHTML=charSVG(S)+'<b>'+nick+'</b>';$('who').textContent=nick+' · '+S.role;$('lvl').textContent='Level 1';
+$('player').innerHTML=charSVG(S)+'<b>'+nick+'</b>';$('who').textContent=nick+' · '+S.role;$('lvl').textContent='Level 1';ensureAccount().then(()=>api('ping',{}));
 $('stands').innerHTML=Object.keys(SELLERS).map(k=>{const s=SELLERS[k];return '<button class="stand" style="left:'+s.x+'%;top:'+s.y+'%" onclick="openStand(\''+k+'\')" aria-label="Stan '+s.nick+'">'+houseSVG(s.roof,s.wall)+'<small>'+s.nick+'</small></button>'}).join('')}
 
 $('stage').addEventListener('click',e=>{if(e.target.closest('.stand'))return;const r=$('stage').getBoundingClientRect();
@@ -185,6 +185,73 @@ const l=STORY[i++];cam(l.cam);$('sub').textContent=l.t;speak(l.t,1,next)};next()
 function playGlosk(){stopAll();const g=$('glosk');g.innerHTML='<h2>Pulau Glosk</h2>';g.hidden=false;const id=run;let i=0;
 const next=()=>{if(id!==run)return;if(i>=GLOSK.length){g.insertAdjacentHTML('beforeend','<p class="note">The End</p>');return}
 const l=GLOSK[i++];g.insertAdjacentHTML('beforeend','<div class="l '+l[0]+'">'+l[1]+': '+l[2]+'</div>');speak(l[2],l[3],next)};next()}
+const rp=n=>'Rp'+Math.round(n).toLocaleString('id-ID');
+const sat2idr=(s,r)=>s/1e8*r;
+let shopTimer=null;
+async function ensureAccount(){
+ const a=localStorage.getItem('mocca_addr'),k=localStorage.getItem('mocca_anchor');
+ if(a&&k&&localStorage.getItem('mocca_token'))return;
+ const hd={'Content-Type':'application/json'};
+ if(a&&k){const r=await fetch('/api/session',{method:'POST',headers:hd,body:JSON.stringify({address:a,anchor:k})}).then(x=>x.json()).catch(()=>({}));if(r.success){localStorage.setItem('mocca_token',r.token);return}}
+ const r=await fetch('/api/whisper-address',{method:'POST',headers:hd,body:'{}'}).then(x=>x.json()).catch(()=>({}));
+ if(r.success){localStorage.setItem('mocca_addr',r.address);localStorage.setItem('mocca_anchor',r.anchor);localStorage.setItem('mocca_token',r.token)}
+}
+async function api(a,b){
+ const t=localStorage.getItem('mocca_token')||'';
+ const r=await fetch('/api/mocca',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+t},body:JSON.stringify(Object.assign({action:a},b||{}))}).catch(()=>null);
+ if(!r)return {success:false,error:'Gagal terhubung.'};
+ if(r.status===401){localStorage.removeItem('mocca_token');return {success:false,error:'Sesi habis. Tutup lalu buka lagi Toko & Bonus.'}}
+ return r.json().catch(()=>({success:false,error:'Server error.'}))
+}
+function backup(){
+ const d={address:localStorage.getItem('mocca_addr'),anchorKey:localStorage.getItem('mocca_anchor'),savedAt:new Date().toISOString()};
+ const el=document.createElement('a');el.href=URL.createObjectURL(new Blob([JSON.stringify(d,null,2)],{type:'application/json'}));el.download='mocca-backup.json';el.click()
+}
+async function openShop(){await ensureAccount();await api('ping',{});$('shop').hidden=false;renderShop()}
+async function renderShop(){
+ const s=await api('status',{});const box=$('shop');
+ if(!s.success){box.innerHTML='<p>'+(s.error||'Gagal memuat.')+'</p>';return}
+ const k=s.kantong,m=s.me;
+ let h='<h2>Kantong bonus</h2><p>Fee toko masuk: '+rp(sat2idr(k.fees,k.rate))+'<br>Hasil investasi tercatat: '+rp(sat2idr(k.profit,k.rate))+'<br>Saldo bonus tersedia: <b>'+rp(sat2idr(k.balance,k.rate))+'</b> ('+k.bonusPct+'% dari fee masuk + hasil investasi)</p><p class="note">'+s.notice+'</p>';
+ if(m){
+  h+='<h2>Akunmu</h2><p class="note" style="word-break:break-all">'+m.addr+'</p><button onclick="backup()">Unduh backup Anchor Key</button>';
+  h+='<p>Toko: '+m.shops+' · Aktif '+m.activeDays+'/7 hari · Penjualan terbaik 3 hari: '+m.sales72h+'/10 · '+(m.qualified?'Lolos syarat bonus':'Belum lolos')+'</p>';
+  h+='<input id="btcin" placeholder="Alamat Bitcoin untuk bonus" value="'+(m.btc||'')+'"><button onclick="saveBtc()">Simpan alamat</button>';
+  h+='<p><button class="go" onclick="buyShop()">'+(m.shops?'Buka toko tambahan':'Buka toko')+' ('+rp(m.shops?s.prices.tambahan:s.prices.toko)+')</button></p><div id="pay"></div>';
+  if(m.shops)h+='<button onclick="makeOrder()">Catat penjualan</button>';
+  (m.orders||[]).forEach(o=>{h+='<p>Pesanan dari '+o.seller.substring(0,8)+'…: '+o.item+' ('+o.priceSat+' sat) <button class="go" onclick="confirmOrder(\''+o.id+'\',\'success\')">Terima</button><button onclick="confirmOrder(\''+o.id+'\',\'cancel\')">Batal</button></p>'});
+  if(m.owner){
+   h+='<h2>Owner</h2><button onclick="ownerSet()">Atur bonus, batas, rate, hasil investasi</button><button class="go" onclick="runBonus()">Jalankan bonus</button>';
+   (s.payouts||[]).filter(p=>p.status==='owed').forEach(p=>{h+='<p class="note" style="word-break:break-all">'+p.sat+' sat ke '+p.btc+' <button onclick="markPaid(\''+p.id+'\')">Tandai dibayar</button></p>'})
+  }
+ }
+ box.innerHTML=h
+}
+async function saveBtc(){const r=await api('set_btc',{btc:$('btcin').value});alert(r.success?'Tersimpan.':r.error);renderShop()}
+async function buyShop(){
+ const r=await api('shop_init',{});
+ if(!r.success){alert(r.error);return}
+ $('pay').innerHTML='<div class="box"><p>Kirim tepat <b>'+r.sat+' sat</b> ke:</p><p class="note" style="word-break:break-all">'+r.btcAddress+'</p><p class="note">Jumlah harus tepat supaya terdeteksi otomatis. Dicek tiap 15 detik.</p></div>';
+ clearInterval(shopTimer);
+ shopTimer=setInterval(async()=>{const p=await api('poll',{});if(p.hit>0){clearInterval(shopTimer);renderShop()}},15000)
+}
+async function makeOrder(){
+ const buyer=prompt('Alamat SAI-288 pembeli:');if(!buyer)return;
+ const item=prompt('Barang atau jasa:');if(!item)return;
+ const priceSat=prompt('Harga (satoshi):');if(!priceSat)return;
+ const r=await api('order_create',{buyer:buyer.trim(),item,priceSat});alert(r.success?'Pesanan dikirim ke pembeli untuk dikonfirmasi.':r.error)
+}
+async function confirmOrder(id,result){const r=await api('order_confirm',{orderId:id,result});alert(r.success?'Tercatat: '+r.status:r.error);renderShop()}
+async function ownerSet(){
+ const bonusPct=prompt('Persen bonus dari fee masuk (kosong = tetap):');
+ const capSat=prompt('Batas bonus per seller dalam satoshi (0 = tanpa batas):');
+ const rate=prompt('Kurs Rupiah per 1 BTC:');
+ const addProfitSat=prompt('Tambah hasil investasi yang sudah terealisasi (satoshi):');
+ const r=await api('owner_set',{bonusPct,capSat,rate,addProfitSat});alert(r.success?'Tersimpan.':r.error);renderShop()
+}
+async function runBonus(){const r=await api('bonus_run',{});alert(r.success?'Dibayar ke '+r.paid+' seller, per seller '+(r.perSeller||0)+' sat. Layak: '+(r.eligible||r.paid):r.error);renderShop()}
+async function markPaid(id){const txid=prompt('TXID pembayaran:');if(!txid)return;const r=await api('mark_paid',{payoutId:id,txid});alert(r.success?'Ditandai.':r.error);renderShop()}
+
 draw();
 </script>
 </body>
