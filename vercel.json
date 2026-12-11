@@ -13,6 +13,14 @@
   ],
   "routes": [
     {
+      "src": "/",
+      "dest": "/public/mocca.html"
+    },
+    {
+      "src": "/mocca",
+      "dest": "/public/mocca.html"
+    },
+    {
       "src": "/api/session",
       "dest": "/api/session.js"
     },
@@ -119,10 +127,6 @@
     {
       "src": "/vaultcrypto.js",
       "dest": "/public/vaultcrypto.js"
-    },
-    {
-      "src": "/",
-      "dest": "/public/index.html"
     }
   ]
 }
