@@ -26,7 +26,7 @@ h2{font-size:1rem;margin:0 0 10px}
 .note{color:var(--dim);font-size:.85rem;margin:.5rem 0 0}
 .steps{margin:0;padding-left:1.2rem}
 .steps li{margin:.3rem 0}
-input{font:inherit;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%;min-height:44px;margin:4px 0}
+input,textarea{font:inherit;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%;min-height:44px;margin:4px 0}
 button{font:inherit;font-weight:600;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:10px;padding:10px 14px;min-height:44px;cursor:pointer;margin:4px 6px 4px 0}
 button.pri{background:var(--brand);color:#111;border-color:var(--brand)}
 button:focus-visible,input:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
@@ -101,11 +101,11 @@ async function load(){
    h+='<div class="card"><h2>Pesanan menunggumu</h2>'+m.orders.map(o=>'<div class="item"><b>'+esc(o.item)+'</b> · '+esc(o.priceSat)+' sat<div class="addr">dari '+esc(o.seller)+'</div><button class="pri" onclick="confirmOrder(\''+o.id+'\',\'success\')">Terima</button><button onclick="confirmOrder(\''+o.id+'\',\'cancel\')">Batal</button></div>').join('')+'</div>';
   }
   if(m.owner){
-   h+='<div class="card"><h2>Owner</h2><input id="o-pct" inputmode="decimal" placeholder="Persen bonus dari fee masuk (sekarang '+k.bonusPct+')"><input id="o-cap" inputmode="numeric" placeholder="Batas bonus per seller, satoshi (sekarang '+k.capSat+', 0 = tanpa batas)"><input id="o-rate" inputmode="numeric" placeholder="Kurs Rupiah per 1 BTC (sekarang '+k.rate+')"><input id="o-profit" inputmode="numeric" placeholder="Tambah hasil investasi terealisasi, satoshi"><button onclick="ownerSet()">Simpan pengaturan</button><button class="pri" onclick="runBonus()">Jalankan bonus</button>'+
+   h+='<div class="card"><h2>Owner</h2><input id="o-pct" inputmode="decimal" placeholder="Persen bonus dari fee masuk (sekarang '+k.bonusPct+')"><input id="o-cap" inputmode="numeric" placeholder="Batas bonus per seller, satoshi (sekarang '+k.capSat+', 0 = tanpa batas)"><input id="o-rate" inputmode="numeric" placeholder="Kurs Rupiah per 1 BTC (sekarang '+k.rate+')"><input id="o-profit" inputmode="numeric" placeholder="Tambah hasil investasi terealisasi, satoshi"><input id="o-credit" inputmode="numeric" placeholder="Harga 10 kredit kontrak, Rupiah (bawaan 20000)"><button onclick="ownerSet()">Simpan pengaturan</button><button class="pri" onclick="runBonus()">Jalankan bonus</button>'+
    (s.payouts||[]).filter(p=>p.status==='owed').map(p=>'<div class="item"><b>'+esc(p.sat)+' sat</b><div class="addr">'+esc(p.btc)+'</div><button onclick="markPaid(\''+p.id+'\')">Tandai dibayar</button></div>').join('')+'</div>';
   }
  }
- $('app').innerHTML=h
+ $('app').innerHTML=h;showVerify();if(m)renderContracts()
 }
 
 async function saveBtc(){const r=await api('set_btc',{btc:$('btcin').value});alert(r.success?'Tersimpan.':r.error);load()}
@@ -122,11 +122,37 @@ async function makeOrder(){
 }
 async function confirmOrder(id,result){const r=await api('order_confirm',{orderId:id,result});alert(r.success?'Tercatat: '+r.status:r.error);load()}
 async function ownerSet(){
- const r=await api('owner_set',{bonusPct:$('o-pct').value.trim(),capSat:$('o-cap').value.trim(),rate:$('o-rate').value.trim(),addProfitSat:$('o-profit').value.trim()});
+ const r=await api('owner_set',{bonusPct:$('o-pct').value.trim(),capSat:$('o-cap').value.trim(),rate:$('o-rate').value.trim(),addProfitSat:$('o-profit').value.trim(),creditIdr:$('o-credit').value.trim()});
  alert(r.success?'Tersimpan.':r.error);load()
 }
 async function runBonus(){const r=await api('bonus_run',{});alert(r.success?'Dibayar ke '+r.paid+' seller, per seller '+(r.perSeller||0)+' sat. Seller layak: '+(r.eligible||r.paid):r.error);load()}
 async function markPaid(id){const txid=prompt('TXID pembayaran:');if(!txid)return;const r=await api('mark_paid',{payoutId:id,txid});alert(r.success?'Ditandai.':r.error);load()}
+async function showVerify(){
+ const k=new URLSearchParams(location.search).get('k');if(!k)return;
+ const r=await api('contract_verify',{id:k});const c=r.success&&r.contract;
+ $('app').insertAdjacentHTML('afterbegin','<div class="card"><h2>Bukti kesepakatan</h2>'+(c?'<b>'+esc(c.title)+'</b><div class="addr">Sidik isi: '+esc(c.fp)+'</div><p>Status: <b>'+esc(c.status)+'</b></p><div class="addr">Pihak A: '+esc(c.a)+'</div><div class="addr">Pihak B: '+esc(c.b)+'</div>':'Tidak ditemukan.')+'</div>')
+}
+async function renderContracts(){
+ const r=await api('contract_list',{});if(!r.success)return;
+ const me=localStorage.getItem('mocca_addr');
+ let h='<div class="card"><h2>Kontrak Direct</h2><p class="note">Kuota gratis terpakai '+r.used+'/10 · Kredit tersisa '+r.credit+'</p><input id="k-party" placeholder="Alamat SAI-288 pihak kedua"><input id="k-title" placeholder="Judul kesepakatan"><textarea id="k-terms" rows="4" placeholder="Isi kesepakatan: jual beli, sewa, kerja, atau lainnya"></textarea><button class="pri" onclick="makeContract()">Buat dan kirim</button><button onclick="buyCredit()">Beli 10 kredit</button><div id="kpay"></div>';
+ r.contracts.slice().reverse().forEach(c=>{
+  h+='<div class="item"><b>'+esc(c.title)+'</b> <span class="pill '+(c.status==='agreed'?'ok':'no')+'">'+esc(c.status)+'</span><p>'+esc(c.terms)+'</p><div class="addr">Sidik: '+esc(c.fp)+'</div><div class="addr">Bukti: '+esc(location.origin+'/?k='+c.id)+'</div>'+(c.b===me&&c.status==='waiting'?'<button class="pri" onclick="directContract(\''+c.id+'\')">Direct (setuju)</button>':'')+'</div>'
+ });
+ $('app').insertAdjacentHTML('beforeend',h+'</div>')
+}
+async function makeContract(){
+ const r=await api('contract_create',{party:$('k-party').value.trim(),title:$('k-title').value.trim(),terms:$('k-terms').value.trim()});
+ alert(r.success?'Kontrak dikirim. Menunggu Direct dari pihak kedua.':r.error);if(r.success)load()
+}
+async function directContract(id){const r=await api('contract_direct',{id});alert(r.success?'Kesepakatan sah.':r.error);load()}
+async function buyCredit(){
+ const r=await api('credit_init',{});if(!r.success){alert(r.error);return}
+ $('kpay').innerHTML='<div class="stat" style="margin-top:10px"><small>Kirim tepat</small><b>'+esc(r.sat)+' sat</b><div class="addr" style="margin-top:6px">'+esc(r.btcAddress)+'</div><p class="note">Dicek tiap 15 detik.</p></div>';
+ clearInterval(timer);
+ timer=setInterval(async()=>{const p=await api('poll',{});if(p.hit>0){clearInterval(timer);load()}},15000)
+}
+
 load();
 </script>
 </body>

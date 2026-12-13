@@ -1,5 +1,6 @@
 import { redis, withAuth, getSession, genId } from '../lib/config.js';
 
+import { createHash } from 'crypto';
 const DAY = 86400000;
 const PRICE = { toko: 300000, tambahan: 100000 };
 const NOTICE = 'Bonus berasal dari bayaran toko yang benar-benar masuk dan hasil investasi owner yang sudah dicatat. Kalau tidak ada toko baru, bonus ikut berhenti. Bonus tidak dijamin.';
@@ -62,6 +63,11 @@ async function poll() {
       p.done = true;
       hit++;
       await redis.set('mocca:tx:' + tx.txid, p.id);
+      if (p.type === 'kredit') {
+        await redis.incrby('mocca:cfees', o.value);
+        await redis.incrby('mocca:credit:' + p.addr, 10);
+        break;
+      }
       await redis.incrby('mocca:fees', o.value);
       const shops = await jget('mocca:shops:' + p.addr, []);
       shops.push({ id: genId(8), type: p.type, ts: Date.now(), txid: tx.txid });
@@ -100,6 +106,12 @@ async function handler(req, res) {
     }
     if (owner) out.payouts = await jget('mocca:payouts', []);
     return res.status(200).json(out);
+  }
+
+  if (act === 'contract_verify') {
+    const c = await jget('mocca:contract:' + String(body.id || ''), null);
+    if (!c) return fail(404, 'Tidak ditemukan.');
+    return res.status(200).json({ success: true, contract: { title: c.title, a: c.a, b: c.b, fp: c.fp, status: c.status, aAt: c.aAt, bAt: c.bAt } });
   }
 
   if (!me) return fail(401, 'Sesi tidak valid.');
@@ -159,6 +171,64 @@ async function handler(req, res) {
     return res.status(200).json({ success: true, status: o.status });
   }
 
+  if (act === 'credit_init') {
+    if (!btcAddr()) return fail(500, 'Alamat Bitcoin owner belum diatur.');
+    const cfg = await cfgOf();
+    const idr = cfg.creditIdr || 20000;
+    const base = Math.round(idr / cfg.rate * 100000000);
+    const pending = await jget('mocca:pending', []);
+    let sat = base + 1 + Math.floor(Math.random() * 999);
+    while (pending.some(x => x.sat === sat && !x.done)) sat++;
+    pending.push({ id: genId(10), addr: me, type: 'kredit', sat, ts: Date.now() });
+    await jset('mocca:pending', pending);
+    return res.status(200).json({ success: true, btcAddress: btcAddr(), sat, idr });
+  }
+
+  if (act === 'contract_create') {
+    const b = String(body.party || '').trim().toUpperCase();
+    const title = String(body.title || '').trim().substring(0, 80);
+    const terms = String(body.terms || '').trim().substring(0, 2000);
+    if (!/^[0-9A-F]{72}$/.test(b) || b === me) return fail(400, 'Alamat pihak kedua tidak valid.');
+    if (!(await redis.get('sundies:verifier:' + b))) return fail(400, 'Alamat pihak kedua belum terdaftar.');
+    if (!title || terms.length < 10) return fail(400, 'Isi judul dan isi kesepakatan.');
+    const used = await num('mocca:cused:' + me);
+    const credit = await num('mocca:credit:' + me);
+    if (used >= 10) {
+      if (credit <= 0) return fail(402, 'Kuota gratis habis. Beli kredit dulu.');
+      await redis.decr('mocca:credit:' + me);
+    } else {
+      await redis.incr('mocca:cused:' + me);
+    }
+    const fp = createHash('sha256').update(title + '\n' + terms + '\n' + me + '\n' + b).digest('hex');
+    const c = { id: genId(10), title, terms, a: me, b, fp, aAt: Date.now(), bAt: 0, status: 'waiting' };
+    await jset('mocca:contract:' + c.id, c);
+    for (const who of [me, b]) {
+      const l = await jget('mocca:contracts:' + who, []);
+      l.push(c.id);
+      await jset('mocca:contracts:' + who, l);
+    }
+    return res.status(200).json({ success: true, id: c.id, fp });
+  }
+
+  if (act === 'contract_direct') {
+    const c = await jget('mocca:contract:' + String(body.id || ''), null);
+    if (!c || c.b !== me || c.status !== 'waiting') return fail(400, 'Kontrak tidak valid.');
+    c.bAt = Date.now();
+    c.status = 'agreed';
+    await jset('mocca:contract:' + c.id, c);
+    return res.status(200).json({ success: true });
+  }
+
+  if (act === 'contract_list') {
+    const ids = await jget('mocca:contracts:' + me, []);
+    const out = [];
+    for (const id of ids.slice(-30)) {
+      const c = await jget('mocca:contract:' + id, null);
+      if (c) out.push(c);
+    }
+    return res.status(200).json({ success: true, contracts: out, used: await num('mocca:cused:' + me), credit: await num('mocca:credit:' + me) });
+  }
+
   if (!owner) return fail(403, 'Hanya owner.');
 
   if (act === 'owner_set') {
@@ -166,6 +236,7 @@ async function handler(req, res) {
     if (has(body.bonusPct) && Number(body.bonusPct) >= 0 && Number(body.bonusPct) <= 100) cfg.bonusPct = Number(body.bonusPct);
     if (has(body.capSat) && Number(body.capSat) >= 0) cfg.capSat = Math.floor(Number(body.capSat));
     if (has(body.rate) && Number(body.rate) > 0) cfg.rate = Number(body.rate);
+    if (has(body.creditIdr) && Number(body.creditIdr) > 0) cfg.creditIdr = Math.floor(Number(body.creditIdr));
     await jset('mocca:cfg', cfg);
     if (has(body.addProfitSat) && Number(body.addProfitSat) > 0) await redis.incrby('mocca:profit', Math.floor(Number(body.addProfitSat)));
     return res.status(200).json({ success: true, kantong: await kantong() });
@@ -206,4 +277,4 @@ async function handler(req, res) {
   return fail(400, 'Aksi tidak dikenal.');
 }
 
-export default withAuth(handler, ['status', 'poll']);
+export default withAuth(handler, ['status', 'poll', 'contract_verify']);
