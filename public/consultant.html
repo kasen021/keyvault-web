@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cryptography Services</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;min-height:100vh;color:#102d49;
+ font-family:Arial,sans-serif;
+ background:linear-gradient(180deg,#83cfff,#dff4ff 65%,#f4fbff);
+ overflow-x:hidden
+}
+.sky{
+ position:fixed;inset:0 0 auto;height:340px;pointer-events:none;
+ background:
+ radial-gradient(ellipse at 20% 40%,#ffffffa8,transparent 35%),
+ radial-gradient(ellipse at 65% 20%,#bd9cff99,transparent 32%),
+ radial-gradient(ellipse at 85% 65%,#65e5ff99,transparent 30%);
+ filter:blur(25px);animation:nebula 16s ease-in-out infinite alternate
+}
+@keyframes nebula{
+ from{transform:translateX(-5%) scale(1)}
+ to{transform:translateX(5%) scale(1.2)}
+}
+header{
+ position:relative;z-index:1;display:flex;justify-content:space-between;
+ align-items:center;padding:22px 7%;gap:15px
+}
+button{cursor:pointer}
+.dm{
+ border:0;border-radius:30px;padding:12px 22px;
+ background:#123d65;color:white;font-weight:bold
+}
+#clock{font-weight:bold;font-size:14px}
+main{position:relative;z-index:1;max-width:1050px;margin:55px auto;padding:20px}
+h1{text-align:center;font-size:clamp(30px,6vw,48px);margin-bottom:12px}
+.subtitle{text-align:center;color:#315773;margin-bottom:45px}
+.services{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:20px}
+.card{
+ background:#ffffffd9;border:1px solid #ffffff;
+ border-radius:20px;padding:25px;box-shadow:0 12px 35px #387da522;
+ backdrop-filter:blur(12px)
+}
+.card h2{margin-top:0;color:#174c78}
+.price{font-size:25px;font-weight:bold;margin:18px 0;color:#0876b9}
+.more{
+ border:0;border-radius:10px;padding:11px 17px;
+ background:#176ca5;color:white
+}
+.description{display:none;line-height:1.7;color:#36566e;margin-top:18px}
+.description.show{display:block}
+.address{
+ margin:35px auto 0;max-width:700px;padding:20px;
+ border-radius:16px;background:#ffffffb8;overflow-wrap:anywhere
+}
+.small{font-size:12px;color:#58758a}
+#address{font-family:monospace;font-size:13px;overflow-wrap:anywhere}
+#dmStatus{margin-top:8px;color:#315773}
+footer{text-align:center;padding:35px;color:#42647d;font-size:13px}
+@media(max-width:600px){header{padding:18px}main{margin:25px auto}}
+</style>
+</head>
+<body>
+<div class="sky"></div>
+
+<header>
+ <button class="dm" id="dmButton">Direct DM</button>
+ <div id="clock">Memuat waktu...</div>
+</header>
+
+<main>
+ <h1>Cryptography Services</h1>
+ <p class="subtitle">Layanan perlindungan data dan analisis keamanan digital.</p>
+
+ <section class="services">
+  <article class="card">
+   <h2>Aktivitas Terbaru</h2>
+   <p>Perlindungan aktivitas dan informasi pribadi.</p>
+   <div class="price">Rp40.000</div>
+   <button class="more" data-target="activity">Baca selengkapnya</button>
+   <div class="description" id="activity">
+    Kebocoran Data bisa mudah terjadi baik karena kelalaian kamu atau orang terdekat kamu menyalahgunakan data. Pilihan ini cocok untuk kamu yang terus mau beraktivitas dan aktivitasmu dilindungi.
+   </div>
+  </article>
+
+  <article class="card">
+   <h2>Gosip</h2>
+   <p>Ruang percakapan pribadi bersama teman.</p>
+   <div class="price">Rp70.000</div>
+   <button class="more" data-target="gossip">Baca selengkapnya</button>
+   <div class="description" id="gossip">
+    Bagi kamu yang sangat menyukai gosip dan bergosip bersama teman-teman, pilihan ini cocok untuk kamu yang tetap ingin bergosip tanpa harus diintip isi pesan kamu. Hanya kamu dan orang-orang yang pantas membacanya, tanpa orang ketiga.
+   </div>
+  </article>
+
+  <article class="card">
+   <h2>Cryptanalysis</h2>
+   <p>Analisis algoritma dan keamanan website atau sistem.</p>
+   <div class="price">Rp80.000</div>
+   <button class="more" data-target="analysis">Baca selengkapnya</button>
+   <div class="description" id="analysis">
+    Pilihan ini cocok untuk kamu yang punya website dan khawatir terkena serangan cyber. Saya bantu memilih pilihan algoritma sekaligus rating keamanan web, sistem, atau aplikasi kamu.
+   </div>
+  </article>
+ </section>
+
+ <section class="address">
+  <strong>Direct Anchor Address</strong>
+  <p id="address">Sedang membuat alamat otomatis...</p>
+  <div class="small" id="dmStatus">Menyiapkan identitas pengunjung.</div>
+ </section>
+</main>
+
+<footer>Cryptography Services</footer>
+
+<script>
+const clock=document.getElementById('clock');
+function updateClock(){
+ clock.textContent=new Intl.DateTimeFormat('id-ID',{
+  dateStyle:'medium',timeStyle:'medium'
+ }).format(new Date());
+}
+updateClock();
+setInterval(updateClock,1000);
+
+document.querySelectorAll('.more').forEach(button=>{
+ button.addEventListener('click',()=>{
+  document.getElementById(button.dataset.target).classList.toggle('show');
+ });
+});
+
+async function createAddress(){
+ const output=document.getElementById('address');
+ const status=document.getElementById('dmStatus');
+ try{
+  const response=await fetch('/api/whisper-address',{method:'POST'});
+  const data=await response.json();
+  if(!response.ok||!data.success)throw new Error(data.error||'Gagal membuat alamat.');
+  sessionStorage.setItem('direct_anchor',data.anchor);
+  sessionStorage.setItem('direct_address',data.address);
+  sessionStorage.setItem('direct_token',data.token);
+  output.textContent=data.address;
+  status.textContent='Alamat pengunjung berhasil dibuat otomatis.';
+ }catch(error){
+  output.textContent='Alamat gagal dibuat.';
+  status.textContent=error.message;
+ }
+}
+createAddress();
+
+document.getElementById('dmButton').addEventListener('click',()=>{
+ document.querySelector('.address').scrollIntoView({behavior:'smooth'});
+});
+</script>
+</body>
+</html>
