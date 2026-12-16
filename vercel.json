@@ -13,6 +13,10 @@
   ],
   "routes": [
     {
+      "src": "/api/direct-message",
+      "dest": "/api/direct-message.js"
+    },
+    {
       "src": "/api/mocca",
       "dest": "/api/mocca.js"
     },

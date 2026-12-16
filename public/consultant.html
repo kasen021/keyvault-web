@@ -60,6 +60,14 @@ h1{text-align:center;font-size:clamp(30px,6vw,48px);margin-bottom:12px}
 #dmStatus{margin-top:8px;color:#315773}
 footer{text-align:center;padding:35px;color:#42647d;font-size:13px}
 @media(max-width:600px){header{padding:18px}main{margin:25px auto}}
+
+#dmPanel{display:none;max-width:700px;margin:20px auto;padding:20px;background:#ffffffed;border-radius:16px;position:relative;z-index:2}
+#dmPanel.open{display:block}
+#dmMessages{height:300px;overflow:auto;padding:12px;background:#f2f9ff;border-radius:12px;margin:12px 0}
+.dmMessage{padding:10px;margin:8px 0;background:white;border-radius:10px;overflow-wrap:anywhere}
+.dmMessage.mine{background:#d8efff;margin-left:12%}
+#dmInput,#dmPeer{width:100%;padding:12px;border:1px solid #b8d2e4;border-radius:10px;font:inherit;margin:5px 0}
+#dmSend{padding:12px 18px;background:#176ca5;color:white;border:0;border-radius:10px}
 </style>
 </head>
 <body>
@@ -113,6 +121,17 @@ footer{text-align:center;padding:35px;color:#42647d;font-size:13px}
  </section>
 </main>
 
+
+<section id="dmPanel">
+<strong>Direct DM</strong>
+<div id="dmPeerWrap" hidden><input id="dmPeer" placeholder="Direct Anchor Address tujuan"></div>
+<div id="dmMessages">Memuat pesan...</div>
+<form id="dmForm">
+<input id="dmInput" maxlength="2000" placeholder="Tulis pesan..." required>
+<button id="dmSend" type="submit">Kirim</button>
+</form>
+<div id="dmPanelStatus" class="small"></div>
+</section>
 <footer>Cryptography Services</footer>
 
 <script>
@@ -150,9 +169,64 @@ async function createAddress(){
 }
 createAddress();
 
-document.getElementById('dmButton').addEventListener('click',()=>{
- document.querySelector('.address').scrollIntoView({behavior:'smooth'});
+
+const dmPanel=document.getElementById('dmPanel');
+const dmMessages=document.getElementById('dmMessages');
+const dmStatus=document.getElementById('dmPanelStatus');
+let dmOwner=false;
+
+async function dmRequest(action,extra={}) {
+ const r=await fetch('/api/direct-message',{
+  method:'POST',
+  headers:{
+   'Content-Type':'application/json',
+   'Authorization':'Bearer '+(sessionStorage.getItem('direct_token')||'')
+  },
+  body:JSON.stringify({action,...extra})
+ });
+ const d=await r.json();
+ if(!r.ok||!d.success) throw Error(d.error||'Direct DM gagal.');
+ return d;
+}
+
+async function dmLoad() {
+ try {
+  const d=await dmRequest('list');
+  dmOwner=d.owner;
+  document.getElementById('dmPeerWrap').hidden=!dmOwner;
+  dmMessages.innerHTML=(d.messages||[]).map(m=>
+   '<div class="dmMessage"><div class="small">'+
+   m.from.slice(0,12)+' · '+new Date(m.createdAt).toLocaleString('id-ID')+
+   '</div>'+String(m.message).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))+
+   '</div>'
+  ).join('')||'Belum ada pesan.';
+  dmMessages.scrollTop=dmMessages.scrollHeight;
+ } catch(e) {
+  dmStatus.textContent=e.message;
+ }
+}
+
+document.getElementById('dmButton').addEventListener('click',async()=>{
+ dmPanel.classList.add('open');
+ dmPanel.scrollIntoView({behavior:'smooth'});
+ await dmLoad();
 });
+
+document.getElementById('dmForm').addEventListener('submit',async e=>{
+ e.preventDefault();
+ const input=document.getElementById('dmInput');
+ const message=input.value.trim();
+ if(!message)return;
+ const extra=dmOwner?{peer:document.getElementById('dmPeer').value.trim()}:{};
+ try {
+  await dmRequest('send',{message,...extra});
+  input.value='';
+  await dmLoad();
+ } catch(error) {
+  dmStatus.textContent=error.message;
+ }
+});
+
 </script>
 </body>
 </html>
