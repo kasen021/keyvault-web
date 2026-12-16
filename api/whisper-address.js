@@ -19,7 +19,7 @@ export default async function handler(req, res) {
   const address = toHex(result);
   const verifier = toHex(sai288Bare(seed));
   const token = randomBytes(24).toString('hex');
-  await redis.set('sundies:verifier:' + address, verifier);
-  await redis.set('sundies:session:' + token, address, { ex: 2592000 });
+  await redis.set('mocca:verifier:' + address, verifier);
+  await redis.set('mocca:session:' + token, address, { ex: 2592000 });
   return res.status(200).json({ success: true, address, keyType, anchor: toHex(seed), token });
 }

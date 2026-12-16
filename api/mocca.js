@@ -148,7 +148,7 @@ async function handler(req, res) {
     const buyer = String(body.buyer || '').trim().toUpperCase();
     const priceSat = parseInt(body.priceSat);
     if (!/^[0-9A-F]{72}$/.test(buyer) || buyer === me) return fail(400, 'Alamat pembeli tidak valid.');
-    if (!(await redis.get('sundies:verifier:' + buyer))) return fail(400, 'Alamat pembeli belum terdaftar.');
+    if (!(await redis.get('mocca:verifier:' + buyer))) return fail(400, 'Alamat pembeli belum terdaftar.');
     if (!body.item || !(priceSat > 0)) return fail(400, 'Isi barang dan harga.');
     const o = { id: genId(10), seller: me, buyer, item: String(body.item).substring(0, 80), priceSat, status: 'waiting', ts: Date.now() };
     await jset('mocca:order:' + o.id, o);
@@ -189,7 +189,7 @@ async function handler(req, res) {
     const title = String(body.title || '').trim().substring(0, 80);
     const terms = String(body.terms || '').trim().substring(0, 2000);
     if (!/^[0-9A-F]{72}$/.test(b) || b === me) return fail(400, 'Alamat pihak kedua tidak valid.');
-    if (!(await redis.get('sundies:verifier:' + b))) return fail(400, 'Alamat pihak kedua belum terdaftar.');
+    if (!(await redis.get('mocca:verifier:' + b))) return fail(400, 'Alamat pihak kedua belum terdaftar.');
     if (!title || terms.length < 10) return fail(400, 'Isi judul dan isi kesepakatan.');
     const used = await num('mocca:cused:' + me);
     const credit = await num('mocca:credit:' + me);

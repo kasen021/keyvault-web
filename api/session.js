@@ -7,10 +7,10 @@ export default async function handler(req, res) {
   const body = req.body || {};
   if (!body.address || !body.anchor) return res.status(400).json({ error: 'Missing fields.' });
   const address = String(body.address).trim().toUpperCase();
-  const failKey = 'sundies:fail:' + address;
+  const failKey = 'mocca:fail:' + address;
   const fails = parseInt((await redis.get(failKey)) || '0');
   if (fails >= 10) return res.status(429).json({ error: 'Terlalu banyak percobaan. Coba lagi 10 menit.' });
-  const stored = await redis.get('sundies:verifier:' + address);
+  const stored = await redis.get('mocca:verifier:' + address);
   const seed = hexDecode(String(body.anchor));
   const ok = stored && seed.length === 36 && toHex(sai288Bare(seed)) === stored;
   if (!ok) {
@@ -19,6 +19,6 @@ export default async function handler(req, res) {
     return res.status(401).json({ error: 'Alamat atau Anchor Key salah.' });
   }
   const token = randomBytes(24).toString('hex');
-  await redis.set('sundies:session:' + token, address, { ex: 2592000 });
+  await redis.set('mocca:session:' + token, address, { ex: 2592000 });
   return res.status(200).json({ success: true, token });
 }
