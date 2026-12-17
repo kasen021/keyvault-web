@@ -64,7 +64,7 @@ input,textarea{font:inherit;color:var(--ink);background:#fff;border:1px solid va
 <div id="cards"></div>
 </main>
 <div id="sheet" class="sheet" hidden><div class="panel"><div id="tabs" class="tabs"></div><div id="pane"></div><p><button onclick="closeSheet()">Tutup</button></p></div></div>
-<div id="seedBox" class="sheet" hidden><div class="panel"><h3>Simpan seed kamu</h3><p>Seed adalah satu-satunya kunci untuk masuk. Tanpa seed, akun tidak bisa dipulihkan. Seed jangan dibagikan. Anchor Key boleh dibagikan.</p><div id="seedInfo"></div><p><button id="dlSeed">Unduh backup</button><button class="pri" id="seedDone">Saya sudah menyimpan</button></p></div></div>
+<div id="seedBox" class="sheet" hidden><div class="panel"><h3>Simpan kunci pemulihanmu</h3><p>Kunci ini dipakai kalau kamu ganti HP atau data browser terhapus. Unduh backup dan jangan bagikan ke siapa pun. Alamat dan Anchor Key boleh dibagikan, dan keduanya ada di tab Profil.</p><div id="seedInfo"></div><p><button id="dlSeed">Unduh backup</button><button class="pri" id="seedDone">Saya sudah menyimpan</button></p></div></div>
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -110,7 +110,7 @@ function toggleCard(k) { openCard = openCard === k ? '' : k; renderCards(); }
 
 let seedResolve = null;
 function showSeed(r) {
-  $('seedInfo').innerHTML = '<p class="dim">Alamat</p><div class="addr">' + esc(r.address) + '</div><p class="dim">Anchor Key (boleh dibagikan)</p><div class="addr">' + esc(r.anchorKey) + '</div><p class="dim">Seed (rahasia)</p><div class="addr">' + esc(r.seed) + '</div>';
+  $('seedInfo').innerHTML = '<p class="dim">Kunci pemulihan</p><div class="addr">' + esc(r.seed) + '</div>';
   $('dlSeed').onclick = () => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify({ address: r.address, anchorKey: r.anchorKey, seed: r.seed }, null, 2)], { type: 'application/json' }));
@@ -163,16 +163,23 @@ function paneBayar() {
   const o = curOrder;
   if (!o) { $('pane').innerHTML = ''; return; }
   const btc = (o.sat / 1e8).toFixed(8);
-  $('pane').innerHTML = '<h3>Bayar ' + esc(o.name) + '</h3><p>Harga ' + rp(o.price) + '. Kirim tepat <b>' + o.sat.toLocaleString('id-ID') + ' sat</b> (' + btc + ' BTC) ke alamat ini:</p><div class="addr">' + esc(o.btc) + '</div><p><a href="bitcoin:' + esc(o.btc) + '?amount=' + btc + '">Buka di dompet Bitcoin</a></p><p class="dim">Jumlah harus tepat supaya terdeteksi otomatis. Pembayaran dicek tiap 15 detik setelah terkonfirmasi di jaringan.</p><p id="payStat" class="dim">Menunggu pembayaran…</p>';
+  $('pane').innerHTML = '<h3>Bayar ' + esc(o.name) + '</h3><p>Harga ' + rp(o.price) + '. Kirim tepat <b>' + o.sat.toLocaleString('id-ID') + ' sat</b> (' + btc + ' BTC) ke alamat ini:</p><div class="addr">' + esc(o.btc) + '</div><p><a href="bitcoin:' + esc(o.btc) + '?amount=' + btc + '">Buka di dompet Bitcoin</a></p><p><button onclick="copyText(\'' + o.btc + '\')">Salin alamat</button><button onclick="copyText(\'' + btc + '\')">Salin jumlah BTC</button></p><p class="dim">Kamu hanya mengirim dari dompetmu sendiri. Situs ini tidak pernah meminta private key atau WIF. Pembayaran dikenali otomatis dari alamat dan jumlah yang tepat.</p><p id="payStat" class="dim">Menunggu pembayaran…</p>';
   const check = async () => {
     const r = await K('order_check', { id: o.id });
-    if (r.success && r.order.status === 'lunas') {
+    if (!r.success) return;
+    if (r.order.status === 'lunas') {
       clearInterval(payTimer);
       $('payStat').innerHTML = '<span class="ok">Lunas.</span> Terima kasih. Lanjut di tab Pesanan atau DM.';
+    } else if (r.order.seen) {
+      $('payStat').innerHTML = '<span class="ok">Pembayaran terdeteksi di jaringan.</span> Menunggu 1 konfirmasi, biasanya sekitar 10 menit.';
     }
   };
-  payTimer = setInterval(check, 15000);
+  payTimer = setInterval(check, 10000);
   check();
+}
+
+function copyText(t) {
+  navigator.clipboard.writeText(t).then(() => alert('Tersalin.')).catch(() => alert(t));
 }
 
 async function panePesanan() {
@@ -241,7 +248,7 @@ async function paneProfil() {
   $('pane').innerHTML = '<h3>Profil</h3><p class="dim">Alamat</p><div class="addr">' + esc(me.address) + '</div><p class="dim">Anchor Key (boleh dibagikan)</p><div class="addr">' + esc(m.anchorKey || '') + '</div>' +
     '<h3>Blokir Direct</h3><input id="blk" placeholder="Alamat yang ingin diblokir"><button onclick="blockAddr()">Blokir</button>' +
     ((b.list || []).map(a => '<div class="item"><div class="addr">' + esc(a) + '</div><button onclick="unblockAddr(\'' + a + '\')">Buka blokir</button></div>').join('') || '<p class="dim">Tidak ada yang diblokir.</p>') +
-    '<h3>Masuk dengan seed</h3><textarea id="seedIn" rows="2" placeholder="Tempel seed atau pilih file backup"></textarea><input id="seedFile" type="file" accept="application/json"><button onclick="loginSeed()">Masuk</button><button onclick="logout()">Keluar</button>';
+    '<h3>Masuk dengan kunci pemulihan</h3><textarea id="seedIn" rows="2" placeholder="Tempel kunci pemulihan atau pilih file backup"></textarea><input id="seedFile" type="file" accept="application/json"><button onclick="loginSeed()">Masuk</button><button onclick="logout()">Keluar</button>';
   $('seedFile').onchange = e => {
     const f = e.target.files[0];
     if (!f) return;

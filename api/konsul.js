@@ -28,7 +28,7 @@ async function rate() {
 
 const shape = (o, forOwner) => ({
   id: o.id, service: o.service, name: o.name, price: o.price, status: o.status, sat: o.sat, btc: o.btc, ts: o.ts,
-  paidAt: o.paidAt || 0, hasResult: !!o.result,
+  paidAt: o.paidAt || 0, seen: !!o.seen, hasResult: !!o.result,
   result: (forOwner || o.status === 'lunas') ? (o.result || '') : '',
   buyer: forOwner ? o.addr : undefined
 });
@@ -94,19 +94,22 @@ async function handler(req, res) {
       const r = await fetch('https://blockstream.info/api/address/' + o.btc + '/txs').catch(() => null);
       const txs = r && r.ok ? await r.json() : [];
       for (const tx of txs) {
-        if (!tx.status || !tx.status.confirmed) continue;
-        if (tx.status.block_time * 1000 < o.ts - 600000) continue;
+        const conf = !!(tx.status && tx.status.confirmed);
+        if (conf && tx.status.block_time * 1000 < o.ts - 600000) continue;
         if (await redis.get('konsul:tx:' + tx.txid)) continue;
         let got = 0;
         for (const v of tx.vout) if (v.scriptpubkey_address === o.btc) got += v.value;
-        if (got === o.sat) {
+        if (got !== o.sat) continue;
+        if (conf) {
           o.status = 'lunas';
           o.paidAt = Date.now();
           o.txid = tx.txid;
           await redis.set('konsul:tx:' + tx.txid, o.id);
-          await jset('konsul:order:' + o.id, o);
-          break;
+        } else {
+          o.seen = true;
         }
+        await jset('konsul:order:' + o.id, o);
+        break;
       }
     }
     return ok({ order: shape(o, false) });
