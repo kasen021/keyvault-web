@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Crypto Consultant</title>
+<style>
+:root{--ink:#0b2540;--card:rgba(255,255,255,.86);--line:rgba(11,37,64,.16);--brand:#ff8a00;--accent:#4b4bff;--ok:#0a8f4d;--bad:#c2410c;--dim:#40597a}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);line-height:1.45}
+body{background:linear-gradient(180deg,#58b2ff 0%,#9ad4ff 52%,#d9f1ff 100%) fixed;overflow-x:hidden}
+[hidden]{display:none!important}
+.sky{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none}
+.neb{position:absolute;border-radius:50%;filter:blur(50px);opacity:.5}
+.n1{width:70vmax;height:70vmax;left:-22vmax;top:-26vmax;background:radial-gradient(circle,#b86bff,transparent 66%);animation:d1 32s ease-in-out infinite alternate}
+.n2{width:60vmax;height:60vmax;right:-22vmax;top:4vmax;background:radial-gradient(circle,#ff7fd1,transparent 66%);animation:d2 38s ease-in-out infinite alternate}
+.n3{width:56vmax;height:56vmax;left:8vmax;bottom:-26vmax;background:radial-gradient(circle,#62efff,transparent 66%);animation:d1 44s ease-in-out infinite alternate-reverse}
+@keyframes d1{to{transform:translate(14vmax,10vmax) scale(1.2)}}
+@keyframes d2{to{transform:translate(-12vmax,14vmax) scale(1.15)}}
+.stars{position:absolute;inset:0;background-image:radial-gradient(1.6px 1.6px at 8% 12%,#fff,transparent),radial-gradient(1.4px 1.4px at 22% 30%,#fff,transparent),radial-gradient(1.8px 1.8px at 37% 8%,#fff,transparent),radial-gradient(1.4px 1.4px at 51% 22%,#fff,transparent),radial-gradient(1.6px 1.6px at 64% 11%,#fff,transparent),radial-gradient(1.4px 1.4px at 78% 27%,#fff,transparent),radial-gradient(1.8px 1.8px at 90% 9%,#fff,transparent),radial-gradient(1.4px 1.4px at 14% 55%,#fff,transparent),radial-gradient(1.6px 1.6px at 46% 48%,#fff,transparent),radial-gradient(1.4px 1.4px at 83% 58%,#fff,transparent),radial-gradient(1.6px 1.6px at 30% 78%,#fff,transparent),radial-gradient(1.4px 1.4px at 70% 84%,#fff,transparent);animation:tw 5s ease-in-out infinite alternate}
+@keyframes tw{from{opacity:.3}to{opacity:.95}}
+.top{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;backdrop-filter:blur(10px);background:rgba(255,255,255,.25)}
+.clock{font-variant-numeric:tabular-nums;font-weight:700;font-size:.95rem;text-align:right}
+.clock small{display:block;font-weight:500;font-size:.7rem;color:var(--dim)}
+main{position:relative;z-index:1;max-width:640px;margin:0 auto;padding:18px 14px 60px}
+h1{font-size:1.9rem;margin:6px 0 4px;letter-spacing:.3px}
+.sub{margin:0 0 18px;color:var(--dim)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;margin-bottom:12px;backdrop-filter:blur(8px);box-shadow:0 6px 20px rgba(11,37,64,.12)}
+.head{display:flex;justify-content:space-between;gap:10px;cursor:pointer}
+.head h2{margin:0;font-size:1.2rem}
+.price{font-weight:800;color:var(--accent);white-space:nowrap}
+.tag{margin:4px 0 0;font-weight:600}
+.line{margin:2px 0 0;color:var(--dim);font-size:.9rem}
+.more{margin-top:10px;border-top:1px solid var(--line);padding-top:10px}
+.badge{display:inline-block;border-radius:999px;padding:1px 9px;font-size:.72rem;font-weight:700;margin-left:6px;vertical-align:middle}
+.b-ok{background:rgba(10,143,77,.15);color:var(--ok)}
+.b-pre{background:rgba(255,138,0,.18);color:#b45f00}
+button{font:inherit;font-weight:700;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:12px;padding:9px 14px;min-height:44px;cursor:pointer;margin:4px 6px 4px 0}
+button.pri{background:var(--brand);border-color:var(--brand);color:#111}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.pill{border-radius:999px;background:#fff;box-shadow:0 2px 8px rgba(11,37,64,.15)}
+input,textarea{font:inherit;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;width:100%;min-height:44px;margin:4px 0}
+.sheet{position:fixed;inset:0;z-index:20;background:rgba(11,37,64,.45);display:flex;align-items:flex-end;justify-content:center}
+.panel{background:#f4faff;width:100%;max-width:640px;max-height:88vh;overflow:auto;border-radius:22px 22px 0 0;padding:14px 14px calc(18px + env(safe-area-inset-bottom,0px))}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px}
+.tabs button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.addr{font-family:ui-monospace,Menlo,monospace;font-size:.75rem;word-break:break-all;color:var(--dim)}
+.msg{max-width:85%;padding:8px 12px;border-radius:14px;margin:6px 0;word-break:break-word;background:#fff;border:1px solid var(--line)}
+.msg.me{margin-left:auto;background:var(--accent);color:#fff;border-color:var(--accent)}
+.dim{color:var(--dim)}
+.ok{color:var(--ok);font-weight:700}
+.bad{color:var(--bad);font-weight:700}
+.item{border-top:1px solid var(--line);padding:10px 0}
+.lock{background:rgba(11,37,64,.08);border-radius:10px;padding:8px 10px;font-weight:600}
+@media (prefers-reduced-motion:reduce){.neb,.stars{animation:none}}
+</style>
+</head>
+<body>
+<div class="sky"><div class="stars"></div><div class="neb n1"></div><div class="neb n2"></div><div class="neb n3"></div></div>
+<header class="top"><button id="dmBtn" class="pill" onclick="openSheet('dm')">✉ DM</button><div id="clock" class="clock"></div></header>
+<main>
+<h1>Crypto Consultant</h1>
+<p class="sub">Pilih layanan, bayar dengan Bitcoin, lalu langsung ngobrol dengan saya.</p>
+<div id="cards"></div>
+</main>
+<div id="sheet" class="sheet" hidden><div class="panel"><div id="tabs" class="tabs"></div><div id="pane"></div><p><button onclick="closeSheet()">Tutup</button></p></div></div>
+<div id="seedBox" class="sheet" hidden><div class="panel"><h3>Simpan seed kamu</h3><p>Seed adalah satu-satunya kunci untuk masuk. Tanpa seed, akun tidak bisa dipulihkan. Seed jangan dibagikan. Anchor Key boleh dibagikan.</p><div id="seedInfo"></div><p><button id="dlSeed">Unduh backup</button><button class="pri" id="seedDone">Saya sudah menyimpan</button></p></div></div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const rp = n => 'Rp' + Math.round(n).toLocaleString('id-ID');
+async function api(path, body) {
+  try {
+    const r = await fetch('/api/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+    return await r.json();
+  } catch (e) {
+    return { success: false, error: 'Gagal terhubung.' };
+  }
+}
+const K = (a, b) => api('konsul', Object.assign({ action: a }, b || {}));
+const COPY = {
+  aktivitas: { tag: 'Bantu melindungi aktivitas terbaru', line: 'Beraktivitas di Internet Aman dan Nyaman', text: 'Kebocoran Data bisa mudah terjadi baik karena kelalaian kamu atau orang terdekat kamu menyalahgunakan data, Pilihan ini cocok untuk kamu yang terus mau beraktivitas dan aktivitasmu dilindungi' },
+  gosip: { tag: 'Untuk yang suka gosip', line: 'Bisa sembunyikan chat juga dari teman', text: 'Bagi kamu yang sangat menyukai gosip dan bergosip bersama teman-teman, pilihan ini cocok untuk kamu yang tetap ingin bergosip tanpa harus diintip isi pesan kamu, hanya kamu dan orang-orang yang pantas membacanya bukan orang ketiga, tanpa orang ketiga' },
+  cryptanalysis: { tag: 'Rating keamanan Website atau Sistem yang Kamu punya', line: 'Bantu pilihin Algoritma Kriptografi', text: 'Pilihan ini cocok untuk kamu yang punya website dan khawatir terkena serangan cyber, saya bantu memilih pilihan Algoritma sekaligus Rating Keamanan Web atau Sistem atau Aplikasi kamu' }
+};
+let ST = null, tab = 'pesanan', openCard = '', payTimer = null, curOrder = null;
+
+function tick() {
+  const d = new Date();
+  $('clock').innerHTML = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' }) + '<small>' + esc(Intl.DateTimeFormat().resolvedOptions().timeZone) + '</small>';
+}
+setInterval(tick, 1000);
+tick();
+
+async function loadStatus() {
+  ST = await K('status');
+  renderCards();
+}
+
+function renderCards() {
+  if (!ST || !ST.services) { $('cards').innerHTML = '<div class="card">Gagal memuat layanan.</div>'; return; }
+  $('cards').innerHTML = Object.keys(ST.services).map(k => {
+    const s = ST.services[k], c = COPY[k], open = openCard === k;
+    return '<div class="card"><div class="head" onclick="toggleCard(\'' + k + '\')"><div><h2>' + esc(s.name) + '<span class="badge ' + (s.ready ? 'b-ok' : 'b-pre') + '">' + (s.ready ? 'Tersedia' : 'Pre-order') + '</span></h2><p class="tag">' + esc(c.tag) + '</p><p class="line">' + esc(c.line) + '</p></div><div class="price">' + rp(s.price) + '</div></div>' +
+      (open ? '<div class="more"><p>' + esc(c.text) + '</p>' + (s.ready ? '' : '<p class="dim">Layanan ini dikerjakan setelah pembayaran. Hasil dikirim lewat DM.</p>') + '<button class="pri" onclick="buy(\'' + k + '\')">Pesan</button></div>' : '') + '</div>';
+  }).join('');
+}
+
+function toggleCard(k) { openCard = openCard === k ? '' : k; renderCards(); }
+
+let seedResolve = null;
+function showSeed(r) {
+  $('seedInfo').innerHTML = '<p class="dim">Alamat</p><div class="addr">' + esc(r.address) + '</div><p class="dim">Anchor Key (boleh dibagikan)</p><div class="addr">' + esc(r.anchorKey) + '</div><p class="dim">Seed (rahasia)</p><div class="addr">' + esc(r.seed) + '</div>';
+  $('dlSeed').onclick = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify({ address: r.address, anchorKey: r.anchorKey, seed: r.seed }, null, 2)], { type: 'application/json' }));
+    a.download = 'crypto-consultant-backup.json';
+    a.click();
+  };
+  $('seedBox').hidden = false;
+  return new Promise(res => { seedResolve = res; });
+}
+$('seedDone').onclick = () => { $('seedBox').hidden = true; if (seedResolve) seedResolve(); };
+
+async function ensureAccount() {
+  if (ST && ST.me) return true;
+  const r = await api('akun', { action: 'create' });
+  if (!r.success) { alert(r.error); return false; }
+  await showSeed(r);
+  await loadStatus();
+  return true;
+}
+
+async function buy(service) {
+  if (!(await ensureAccount())) return;
+  const r = await K('order_create', { service });
+  if (!r.success) { alert(r.error); return; }
+  curOrder = r.order;
+  openSheet('bayar');
+}
+
+function openSheet(t) {
+  tab = t;
+  $('sheet').hidden = false;
+  renderSheet();
+}
+function closeSheet() { $('sheet').hidden = true; clearInterval(payTimer); }
+
+async function renderSheet() {
+  if (tab !== 'bayar' && !(await ensureAccount())) { $('sheet').hidden = true; return; }
+  const names = [['pesanan', 'Pesanan'], ['dm', 'DM'], ['profil', 'Profil']];
+  if (ST && ST.me && ST.me.owner) names.push(['owner', 'Owner']);
+  $('tabs').innerHTML = names.map(n => '<button class="' + (tab === n[0] ? 'on' : '') + '" onclick="openSheet(\'' + n[0] + '\')">' + n[1] + '</button>').join('');
+  clearInterval(payTimer);
+  if (tab === 'bayar') return paneBayar();
+  if (tab === 'pesanan') return panePesanan();
+  if (tab === 'dm') return paneDm('');
+  if (tab === 'profil') return paneProfil();
+  if (tab === 'owner') return paneOwner();
+}
+
+function paneBayar() {
+  const o = curOrder;
+  if (!o) { $('pane').innerHTML = ''; return; }
+  const btc = (o.sat / 1e8).toFixed(8);
+  $('pane').innerHTML = '<h3>Bayar ' + esc(o.name) + '</h3><p>Harga ' + rp(o.price) + '. Kirim tepat <b>' + o.sat.toLocaleString('id-ID') + ' sat</b> (' + btc + ' BTC) ke alamat ini:</p><div class="addr">' + esc(o.btc) + '</div><p><a href="bitcoin:' + esc(o.btc) + '?amount=' + btc + '">Buka di dompet Bitcoin</a></p><p class="dim">Jumlah harus tepat supaya terdeteksi otomatis. Pembayaran dicek tiap 15 detik setelah terkonfirmasi di jaringan.</p><p id="payStat" class="dim">Menunggu pembayaran…</p>';
+  const check = async () => {
+    const r = await K('order_check', { id: o.id });
+    if (r.success && r.order.status === 'lunas') {
+      clearInterval(payTimer);
+      $('payStat').innerHTML = '<span class="ok">Lunas.</span> Terima kasih. Lanjut di tab Pesanan atau DM.';
+    }
+  };
+  payTimer = setInterval(check, 15000);
+  check();
+}
+
+async function panePesanan() {
+  const r = await K('orders');
+  let h = '<h3>Pesananmu</h3>';
+  if (!r.success || !r.orders.length) h += '<p class="dim">Belum ada pesanan.</p>';
+  else h += r.orders.map(o => '<div class="item"><b>' + esc(o.name) + '</b> · ' + rp(o.price) + ' · <span class="' + (o.status === 'lunas' ? 'ok' : 'dim') + '">' + esc(o.status) + '</span>' +
+    (o.status === 'lunas' ? (o.result ? '<p>' + esc(o.result).replace(/\n/g, '<br>') + '</p>' : '<p class="dim">Hasil sedang disiapkan. Cek DM.</p>') : (o.hasResult ? '<div class="lock">Hasil terkunci sampai pembayaran terkonfirmasi.</div><button onclick="resume(\'' + o.id + '\')">Bayar</button>' : '<button onclick="resume(\'' + o.id + '\')">Lanjut bayar</button>')) + '</div>').join('');
+  if (r.aktivitas) {
+    h += '<h3>Alat Aktivitas Baru (aktif 24 jam)</h3><p class="dim">Riwayat login dan status verifikasi 2 langkah hanya bisa dilihat pemilik akun di aplikasinya, jadi situs ini tidak membacanya dari link. Yang bisa dicek di sini:</p>' +
+      '<div class="item"><b>Cek password bocor</b><p class="dim">Password tidak dikirim ke server kami. Hanya 5 karakter pertama sidik SHA-1 yang dikirim ke layanan pengecekan, dan password dihapus dari kolom setelah dicek.</p><input id="pw" type="password" autocomplete="off" placeholder="Password"><button onclick="pwned()">Cek</button><p id="pwr"></p></div>' +
+      '<div class="item"><b>Cek email bocor</b><input id="em" type="email" placeholder="Email"><button onclick="emailCheck()">Cek</button><p id="emr"></p></div>' +
+      '<div class="item"><b>Langkah di akun sosmu</b><p>Buka pengaturan Keamanan di Instagram, Facebook, TikTok, dan X. Lihat daftar perangkat atau sesi login, keluarkan yang tidak kamu kenal, aktifkan verifikasi 2 langkah, dan pastikan email atau nomor pemulihan milikmu sendiri. Kirim hasil lihatnya lewat DM, saya bantu langkah berikutnya.</p></div>';
+  }
+  $('pane').innerHTML = h;
+}
+
+async function resume(id) {
+  const r = await K('order_check', { id });
+  if (r.success) { curOrder = r.order; openSheet('bayar'); }
+}
+
+async function pwned() {
+  const p = $('pw').value;
+  if (!p) return;
+  const buf = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(p));
+  const h = Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+  $('pw').value = '';
+  const r = await fetch('https://api.pwnedpasswords.com/range/' + h.substring(0, 5)).catch(() => null);
+  if (!r || !r.ok) { $('pwr').textContent = 'Gagal menghubungi layanan pengecekan.'; return; }
+  const t = await r.text();
+  const line = t.split('\n').find(l => l.startsWith(h.substring(5)));
+  $('pwr').innerHTML = line ? '<span class="bad">Password ini pernah bocor ' + Number(line.split(':')[1]) + ' kali. Ganti sekarang.</span>' : '<span class="ok">Tidak ditemukan di data kebocoran yang diketahui.</span>';
+}
+
+async function emailCheck() {
+  const r = await K('breach_email', { email: $('em').value });
+  if (!r.success) { $('emr').innerHTML = '<span class="bad">' + esc(r.error) + '</span>'; return; }
+  $('emr').innerHTML = r.breaches.length ? r.breaches.map(b => '<div class="item"><b>' + esc(b.name) + '</b> · ' + esc(b.date) + '<div class="dim">' + esc((b.data || []).join(', ')) + '</div></div>').join('') : '<span class="ok">Tidak ditemukan di kebocoran yang diketahui.</span>';
+}
+
+async function paneDm(peer) {
+  const isOwner = ST.me && ST.me.owner;
+  if (isOwner && !peer) {
+    const r = await K('dm_inbox');
+    $('pane').innerHTML = '<h3>Kotak masuk</h3>' + ((r.peers || []).map(x => '<div class="item"><div class="addr">' + esc(x.peer) + '</div><div>' + esc(x.last) + '</div><button onclick="paneDm(\'' + x.peer + '\')">Buka</button></div>').join('') || '<p class="dim">Belum ada pesan.</p>');
+    return;
+  }
+  const r = await K('dm_thread', { peer });
+  const msgs = (r.messages || []).map(m => '<div class="msg ' + (m.from === ST.me.address ? 'me' : '') + '">' + esc(m.text) + '</div>').join('');
+  $('pane').innerHTML = '<h3>' + (isOwner ? 'Percakapan' : 'DM ke pemilik') + '</h3>' + (isOwner ? '<div class="addr">' + esc(r.peer || '') + '</div>' : '') + '<div>' + (msgs || '<p class="dim">Belum ada pesan.</p>') + '</div><textarea id="dmText" rows="2" placeholder="Tulis pesan"></textarea><button class="pri" onclick="dmSend(\'' + (r.peer || '') + '\')">Kirim</button><p class="dim">Pesan tersimpan di server tanpa enkripsi. Jangan kirim data rahasia.</p>';
+}
+
+async function dmSend(peer) {
+  const text = $('dmText').value.trim();
+  if (!text) return;
+  const r = await K('dm_send', { to: peer, text });
+  if (!r.success) { alert(r.error); return; }
+  paneDm(peer);
+}
+
+async function paneProfil() {
+  const me = ST.me;
+  const b = await api('akun', { action: 'blocklist' });
+  const m = await api('akun', { action: 'me' });
+  $('pane').innerHTML = '<h3>Profil</h3><p class="dim">Alamat</p><div class="addr">' + esc(me.address) + '</div><p class="dim">Anchor Key (boleh dibagikan)</p><div class="addr">' + esc(m.anchorKey || '') + '</div>' +
+    '<h3>Blokir Direct</h3><input id="blk" placeholder="Alamat yang ingin diblokir"><button onclick="blockAddr()">Blokir</button>' +
+    ((b.list || []).map(a => '<div class="item"><div class="addr">' + esc(a) + '</div><button onclick="unblockAddr(\'' + a + '\')">Buka blokir</button></div>').join('') || '<p class="dim">Tidak ada yang diblokir.</p>') +
+    '<h3>Masuk dengan seed</h3><textarea id="seedIn" rows="2" placeholder="Tempel seed atau pilih file backup"></textarea><input id="seedFile" type="file" accept="application/json"><button onclick="loginSeed()">Masuk</button><button onclick="logout()">Keluar</button>';
+  $('seedFile').onchange = e => {
+    const f = e.target.files[0];
+    if (!f) return;
+    const rd = new FileReader();
+    rd.onload = () => { try { $('seedIn').value = JSON.parse(rd.result).seed || ''; } catch (x) { alert('File tidak valid.'); } };
+    rd.readAsText(f);
+  };
+}
+async function blockAddr() { const r = await api('akun', { action: 'block', address: $('blk').value }); if (!r.success) alert(r.error); paneProfil(); }
+async function unblockAddr(a) { await api('akun', { action: 'unblock', address: a }); paneProfil(); }
+async function loginSeed() {
+  const r = await api('akun', { action: 'login', seed: $('seedIn').value });
+  if (!r.success) { alert(r.error); return; }
+  await loadStatus();
+  openSheet('pesanan');
+}
+async function logout() { await api('akun', { action: 'logout' }); await loadStatus(); closeSheet(); }
+
+async function paneOwner() {
+  const r = await K('owner_orders');
+  let h = '<h3>Pesanan masuk</h3>' + ((r.orders || []).map(o => '<div class="item"><b>' + esc(o.name) + '</b> · ' + rp(o.price) + ' · <span class="' + (o.status === 'lunas' ? 'ok' : 'dim') + '">' + esc(o.status) + '</span><div class="addr">' + esc(o.buyer) + '</div><textarea id="res-' + o.id + '" rows="2" placeholder="Hasil untuk pembeli (terkunci sampai lunas)">' + esc(o.result) + '</textarea><button onclick="deliver(\'' + o.id + '\')">Simpan hasil</button><button onclick="paneDm(\'' + o.buyer + '\')">DM</button></div>').join('') || '<p class="dim">Belum ada pesanan.</p>');
+  h += '<h3>AI Cryptanalysis</h3><input id="aiUrl" placeholder="URL file mentah atau halaman (https)"><textarea id="aiText" rows="4" placeholder="Atau tempel kode, deskripsi sistem"></textarea><button class="pri" onclick="runAi()">Analisa</button><div id="aiOut" class="item" style="white-space:pre-wrap"></div><p><button onclick="paneDm(\'\')">Kotak masuk DM</button></p>';
+  $('pane').innerHTML = h;
+}
+async function deliver(id) { const r = await K('owner_deliver', { id, result: $('res-' + id).value }); alert(r.success ? 'Tersimpan.' : r.error); }
+async function runAi() {
+  $('aiOut').textContent = 'Menganalisa…';
+  const r = await K('owner_ai', { url: $('aiUrl').value, text: $('aiText').value });
+  $('aiOut').textContent = r.success ? r.text : r.error;
+}
+
+loadStatus();
+</script>
+</body>
+</html>

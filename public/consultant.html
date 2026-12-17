@@ -7,17 +7,17 @@
 <style>
 *{box-sizing:border-box}
 body{
- margin:0;min-height:100vh;color:#102d49;
- font-family:Arial,sans-serif;
+ margin:0;min-height:100vh;color:#102d49;font-family:Arial,sans-serif;
  background:linear-gradient(180deg,#83cfff,#dff4ff 65%,#f4fbff);
  overflow-x:hidden
 }
 .sky{
- position:fixed;inset:0 0 auto;height:340px;pointer-events:none;
+ position:fixed;inset:0 0 auto;height:420px;pointer-events:none;
  background:
  radial-gradient(ellipse at 20% 40%,#ffffffa8,transparent 35%),
  radial-gradient(ellipse at 65% 20%,#bd9cff99,transparent 32%),
- radial-gradient(ellipse at 85% 65%,#65e5ff99,transparent 30%);
+ radial-gradient(ellipse at 85% 65%,#65e5ff99,transparent 30%),
+ radial-gradient(ellipse at 45% 80%,#8c9eff66,transparent 38%);
  filter:blur(25px);animation:nebula 16s ease-in-out infinite alternate
 }
 @keyframes nebula{
@@ -39,16 +39,20 @@ h1{text-align:center;font-size:clamp(30px,6vw,48px);margin-bottom:12px}
 .subtitle{text-align:center;color:#315773;margin-bottom:45px}
 .services{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:20px}
 .card{
- background:#ffffffd9;border:1px solid #ffffff;
- border-radius:20px;padding:25px;box-shadow:0 12px 35px #387da522;
- backdrop-filter:blur(12px)
+ background:#ffffffd9;border:1px solid white;border-radius:20px;padding:25px;
+ box-shadow:0 12px 35px #387da522;backdrop-filter:blur(12px);
+ display:flex;flex-direction:column
 }
 .card h2{margin-top:0;color:#174c78}
+.card p{line-height:1.6}
 .price{font-size:25px;font-weight:bold;margin:18px 0;color:#0876b9}
-.more{
- border:0;border-radius:10px;padding:11px 17px;
- background:#176ca5;color:white
+.more,.order{
+ border:0;border-radius:10px;padding:12px 17px;
+ background:#176ca5;color:white;font-weight:bold
 }
+.more{align-self:flex-start}
+.order{width:100%;margin-top:12px;background:#123d65}
+.more:hover,.order:hover{background:#0876b9}
 .description{display:none;line-height:1.7;color:#36566e;margin-top:18px}
 .description.show{display:block}
 .address{
@@ -60,13 +64,20 @@ h1{text-align:center;font-size:clamp(30px,6vw,48px);margin-bottom:12px}
 #dmStatus{margin-top:8px;color:#315773}
 footer{text-align:center;padding:35px;color:#42647d;font-size:13px}
 @media(max-width:600px){header{padding:18px}main{margin:25px auto}}
-
-#dmPanel{display:none;max-width:700px;margin:20px auto;padding:20px;background:#ffffffed;border-radius:16px;position:relative;z-index:2}
+#dmPanel{
+ display:none;max-width:700px;margin:20px auto;padding:20px;
+ background:#ffffffed;border-radius:16px;position:relative;z-index:2
+}
 #dmPanel.open{display:block}
-#dmMessages{height:300px;overflow:auto;padding:12px;background:#f2f9ff;border-radius:12px;margin:12px 0}
+#dmMessages{
+ height:300px;overflow:auto;padding:12px;background:#f2f9ff;
+ border-radius:12px;margin:12px 0
+}
 .dmMessage{padding:10px;margin:8px 0;background:white;border-radius:10px;overflow-wrap:anywhere}
-.dmMessage.mine{background:#d8efff;margin-left:12%}
-#dmInput,#dmPeer{width:100%;padding:12px;border:1px solid #b8d2e4;border-radius:10px;font:inherit;margin:5px 0}
+#dmInput,#dmPeer{
+ width:100%;padding:12px;border:1px solid #b8d2e4;
+ border-radius:10px;font:inherit;margin:5px 0
+}
 #dmSend{padding:12px 18px;background:#176ca5;color:white;border:0;border-radius:10px}
 </style>
 </head>
@@ -80,7 +91,7 @@ footer{text-align:center;padding:35px;color:#42647d;font-size:13px}
 
 <main>
  <h1>Cryptography Services</h1>
- <p class="subtitle">Layanan perlindungan data dan analisis keamanan digital.</p>
+ <p class="subtitle">Layanan praktis untuk privasi dan keamanan digital.</p>
 
  <section class="services">
   <article class="card">
@@ -89,8 +100,9 @@ footer{text-align:center;padding:35px;color:#42647d;font-size:13px}
    <div class="price">Rp40.000</div>
    <button class="more" data-target="activity">Baca selengkapnya</button>
    <div class="description" id="activity">
-    Kebocoran Data bisa mudah terjadi baik karena kelalaian kamu atau orang terdekat kamu menyalahgunakan data. Pilihan ini cocok untuk kamu yang terus mau beraktivitas dan aktivitasmu dilindungi.
+    Kebocoran Data bisa mudah terjadi baik karena kelalaian kamu atau orang terdekat kamu menyalahgunakan data, Pilihan ini cocok untuk kamu yang terus mau beraktivitas dan aktivitasmu dilindungi.
    </div>
+   <button class="order" data-service="Aktivitas Terbaru" data-price="40000">Pesan layanan</button>
   </article>
 
   <article class="card">
@@ -99,8 +111,9 @@ footer{text-align:center;padding:35px;color:#42647d;font-size:13px}
    <div class="price">Rp70.000</div>
    <button class="more" data-target="gossip">Baca selengkapnya</button>
    <div class="description" id="gossip">
-    Bagi kamu yang sangat menyukai gosip dan bergosip bersama teman-teman, pilihan ini cocok untuk kamu yang tetap ingin bergosip tanpa harus diintip isi pesan kamu. Hanya kamu dan orang-orang yang pantas membacanya, tanpa orang ketiga.
+    Bagi kamu yang sangat menyukai gosip dan bergosip bersama teman-teman, pilihan ini cocok untuk kamu yang tetap ingin bergosip tanpa harus diintip isi pesan kamu, hanya kamu dan orang-orang yang pantas membacanya, tanpa orang ketiga.
    </div>
+   <button class="order" data-service="Gosip" data-price="70000">Pesan layanan</button>
   </article>
 
   <article class="card">
@@ -109,38 +122,44 @@ footer{text-align:center;padding:35px;color:#42647d;font-size:13px}
    <div class="price">Rp80.000</div>
    <button class="more" data-target="analysis">Baca selengkapnya</button>
    <div class="description" id="analysis">
-    Pilihan ini cocok untuk kamu yang punya website dan khawatir terkena serangan cyber. Saya bantu memilih pilihan algoritma sekaligus rating keamanan web, sistem, atau aplikasi kamu.
+    Pilihan ini cocok untuk kamu yang punya website dan khawatir terkena serangan cyber, saya bantu memilih pilihan Algoritma sekaligus Rating Keamanan Web atau Sistem atau Aplikasi kamu.
    </div>
+   <button class="order" data-service="Cryptanalysis" data-price="80000">Pesan layanan</button>
   </article>
  </section>
 
  <section class="address">
   <strong>Direct Anchor Address</strong>
   <p id="address">Sedang membuat alamat otomatis...</p>
-  <div class="small" id="dmStatus">Menyiapkan identitas pengunjung.</div>
+  <div class="small" id="addressStatus">Menyiapkan identitas pengunjung.</div>
  </section>
 </main>
 
-
 <section id="dmPanel">
-<strong>Direct DM</strong>
-<div id="dmPeerWrap" hidden><input id="dmPeer" placeholder="Direct Anchor Address tujuan"></div>
-<div id="dmMessages">Memuat pesan...</div>
-<form id="dmForm">
-<input id="dmInput" maxlength="2000" placeholder="Tulis pesan..." required>
-<button id="dmSend" type="submit">Kirim</button>
-</form>
-<div id="dmPanelStatus" class="small"></div>
+ <strong>Direct DM</strong>
+ <div id="dmPeerWrap" hidden>
+  <input id="dmPeer" placeholder="Direct Anchor Address tujuan">
+ </div>
+ <div id="dmMessages">Memuat pesan...</div>
+ <form id="dmForm">
+  <input id="dmInput" maxlength="2000" placeholder="Tulis pesan..." required>
+  <button id="dmSend" type="submit">Kirim</button>
+ </form>
+ <div id="dmPanelStatus" class="small"></div>
 </section>
+
 <footer>Cryptography Services</footer>
 
 <script>
 const clock=document.getElementById('clock');
+
 function updateClock(){
  clock.textContent=new Intl.DateTimeFormat('id-ID',{
-  dateStyle:'medium',timeStyle:'medium'
+  dateStyle:'medium',
+  timeStyle:'medium'
  }).format(new Date());
 }
+
 updateClock();
 setInterval(updateClock,1000);
 
@@ -152,14 +171,20 @@ document.querySelectorAll('.more').forEach(button=>{
 
 async function createAddress(){
  const output=document.getElementById('address');
- const status=document.getElementById('dmStatus');
+ const status=document.getElementById('addressStatus');
+
  try{
   const response=await fetch('/api/whisper-address',{method:'POST'});
   const data=await response.json();
-  if(!response.ok||!data.success)throw new Error(data.error||'Gagal membuat alamat.');
+
+  if(!response.ok||!data.success){
+   throw new Error(data.error||'Gagal membuat alamat.');
+  }
+
   sessionStorage.setItem('direct_anchor',data.anchor);
   sessionStorage.setItem('direct_address',data.address);
   sessionStorage.setItem('direct_token',data.token);
+
   output.textContent=data.address;
   status.textContent='Alamat pengunjung berhasil dibuat otomatis.';
  }catch(error){
@@ -167,16 +192,16 @@ async function createAddress(){
   status.textContent=error.message;
  }
 }
-createAddress();
 
+createAddress();
 
 const dmPanel=document.getElementById('dmPanel');
 const dmMessages=document.getElementById('dmMessages');
 const dmStatus=document.getElementById('dmPanelStatus');
 let dmOwner=false;
 
-async function dmRequest(action,extra={}) {
- const r=await fetch('/api/direct-message',{
+async function dmRequest(action,extra={}){
+ const response=await fetch('/api/direct-message',{
   method:'POST',
   headers:{
    'Content-Type':'application/json',
@@ -184,49 +209,118 @@ async function dmRequest(action,extra={}) {
   },
   body:JSON.stringify({action,...extra})
  });
- const d=await r.json();
- if(!r.ok||!d.success) throw Error(d.error||'Direct DM gagal.');
- return d;
+
+ const data=await response.json();
+
+ if(!response.ok||!data.success){
+  throw new Error(data.error||'Direct DM gagal.');
+ }
+
+ return data;
 }
 
-async function dmLoad() {
- try {
-  const d=await dmRequest('list');
-  dmOwner=d.owner;
+async function dmLoad(){
+ try{
+  const data=await dmRequest('list');
+  dmOwner=data.owner;
+
   document.getElementById('dmPeerWrap').hidden=!dmOwner;
-  dmMessages.innerHTML=(d.messages||[]).map(m=>
+
+  dmMessages.innerHTML=(data.messages||[]).map(message=>
    '<div class="dmMessage"><div class="small">'+
-   m.from.slice(0,12)+' · '+new Date(m.createdAt).toLocaleString('id-ID')+
-   '</div>'+String(m.message).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))+
+   String(message.from).slice(0,12)+' · '+
+   new Date(message.createdAt).toLocaleString('id-ID')+
+   '</div>'+
+   String(message.message).replace(/[&<>]/g,char=>({
+    '&':'&amp;','<':'&lt;','>':'&gt;'
+   }[char]))+
    '</div>'
   ).join('')||'Belum ada pesan.';
+
   dmMessages.scrollTop=dmMessages.scrollHeight;
- } catch(e) {
-  dmStatus.textContent=e.message;
+ }catch(error){
+  dmStatus.textContent=error.message;
  }
 }
 
-document.getElementById('dmButton').addEventListener('click',async()=>{
+async function openDM(prefill=''){
  dmPanel.classList.add('open');
  dmPanel.scrollIntoView({behavior:'smooth'});
+
+ if(prefill){
+  document.getElementById('dmInput').value=prefill;
+ }
+
  await dmLoad();
+ document.getElementById('dmInput').focus();
+}
+
+document.getElementById('dmButton').addEventListener('click',()=>{
+ openDM();
 });
 
-document.getElementById('dmForm').addEventListener('submit',async e=>{
- e.preventDefault();
+document.querySelectorAll('.order').forEach(button=>{
+ button.addEventListener('click',async()=>{
+  const service={
+   'Aktivitas Terbaru':'activity',
+   'Gosip':'gossip',
+   'Cryptanalysis':'cryptanalysis'
+  }[button.dataset.service];
+
+  const original=button.textContent;
+  button.disabled=true;
+  button.textContent='Membuat pesanan...';
+
+  try{
+   const response=await fetch('/api/service-order',{
+    method:'POST',
+    headers:{
+     'Content-Type':'application/json',
+     'Authorization':'Bearer '+(sessionStorage.getItem('direct_token')||'')
+    },
+    body:JSON.stringify({service})
+   });
+
+   const data=await response.json();
+   if(!response.ok||!data.success){
+    throw new Error(data.error||'Pesanan gagal dibuat.');
+   }
+
+   const order=data.order;
+   const amount=Number(order.price).toLocaleString('id-ID');
+
+   await openDM(
+    `Pesanan baru: ${order.name}\nNomor pesanan: ${order.id}\nTotal: Rp${amount}\n\nSaya ingin melanjutkan pembayaran.`
+   );
+  }catch(error){
+   alert(error.message);
+  }finally{
+   button.disabled=false;
+   button.textContent=original;
+  }
+ });
+});
+
+document.getElementById('dmForm').addEventListener('submit',async event=>{
+ event.preventDefault();
+
  const input=document.getElementById('dmInput');
  const message=input.value.trim();
+
  if(!message)return;
- const extra=dmOwner?{peer:document.getElementById('dmPeer').value.trim()}:{};
- try {
+
+ const extra=dmOwner
+  ?{peer:document.getElementById('dmPeer').value.trim()}
+  :{};
+
+ try{
   await dmRequest('send',{message,...extra});
   input.value='';
   await dmLoad();
- } catch(error) {
+ }catch(error){
   dmStatus.textContent=error.message;
  }
 });
-
 </script>
 </body>
 </html>

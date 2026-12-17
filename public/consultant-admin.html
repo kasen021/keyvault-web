@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Consultant Admin</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:24px;background:#071b32;color:#eaf6ff;font-family:Arial,sans-serif}
+main{max-width:950px;margin:auto}
+h1{color:#8edaff}
+button{border:0;border-radius:8px;padding:10px 15px;margin:4px;cursor:pointer;font-weight:bold}
+#refresh{background:#79d2ff;color:#06213a}
+.approve{background:#38c98b;color:#062b1c}
+.reject{background:#ff7777;color:#390b0b}
+.order{background:#102f4e;border:1px solid #315b7b;border-radius:12px;padding:16px;margin:14px 0;overflow-wrap:anywhere}
+.meta{color:#a9c8df;font-size:13px;line-height:1.8}
+.status{font-weight:bold;color:#8edaff}
+#message{margin:14px 0;color:#ffd58a}
+</style>
+</head>
+<body>
+<main>
+<h1>Consultant Admin</h1>
+<p>Pengelolaan pesanan dan pemeriksaan pembayaran.</p>
+<button id="refresh">Muat Pesanan</button>
+<div id="message"></div>
+<section id="orders"></section>
+</main>
+<script>
+const token=()=>sessionStorage.getItem('direct_token')||'';
+const message=document.getElementById('message');
+const orders=document.getElementById('orders');
+
+async function request(body){
+ const response=await fetch('/api/service-order-admin',{
+  method:'POST',
+  headers:{
+   'Content-Type':'application/json',
+   'Authorization':'Bearer '+token()
+  },
+  body:JSON.stringify(body)
+ });
+ const data=await response.json();
+ if(!response.ok||!data.success) throw new Error(data.error||'Permintaan gagal.');
+ return data;
+}
+
+function formatDate(value){
+ return new Date(value).toLocaleString('id-ID');
+}
+
+function renderOrder(order){
+ const article=document.createElement('article');
+ article.className='order';
+
+ const title=document.createElement('h3');
+ title.textContent=order.name+' - Rp'+Number(order.price).toLocaleString('id-ID');
+
+ const details=document.createElement('div');
+ details.className='meta';
+ details.textContent=
+  'ID: '+order.id+
+  ' | Status: '+order.status+
+  ' | Alamat: '+order.address+
+  ' | Dibuat: '+formatDate(order.createdAt);
+
+ article.append(title,details);
+
+ if(order.payment){
+  const payment=document.createElement('div');
+  payment.className='meta';
+  payment.textContent=
+   'Metode: '+order.payment.method+
+   ' | Referensi: '+order.payment.reference+
+   ' | Dikirim: '+formatDate(order.payment.submittedAt);
+  article.append(payment);
+ }
+
+ if(order.status==='payment_submitted'){
+  const approve=document.createElement('button');
+  approve.className='approve';
+  approve.textContent='Setujui Pembayaran';
+  approve.onclick=()=>review(order.id,'approve');
+
+  const reject=document.createElement('button');
+  reject.className='reject';
+  reject.textContent='Tolak Pembayaran';
+  reject.onclick=()=>review(order.id,'reject');
+
+  article.append(approve,reject);
+ }
+
+ return article;
+}
+
+async function loadOrders(){
+ message.textContent='Memuat pesanan...';
+ orders.replaceChildren();
+
+ try{
+  const data=await request({action:'list'});
+
+  if(!data.orders.length){
+   message.textContent='Belum ada pesanan.';
+   return;
+  }
+
+  data.orders.forEach(order=>orders.append(renderOrder(order)));
+  message.textContent='Total pesanan: '+data.orders.length;
+ }catch(error){
+  message.textContent=error.message;
+ }
+}
+
+async function review(orderId,action){
+ if(!confirm(action==='approve'?'Setujui pembayaran ini?':'Tolak pembayaran ini?'))return;
+
+ message.textContent='Memproses...';
+
+ try{
+  await request({action,orderId});
+  await loadOrders();
+ }catch(error){
+  message.textContent=error.message;
+ }
+}
+
+document.getElementById('refresh').addEventListener('click',loadOrders);
+loadOrders();
+</script>
+</body>
+</html>

@@ -13,24 +13,20 @@
   ],
   "routes": [
     {
-      "src": "/api/direct-message",
-      "dest": "/api/direct-message.js"
+      "src": "/api/akun",
+      "dest": "/api/akun.js"
     },
     {
-      "src": "/api/mocca",
-      "dest": "/api/mocca.js"
+      "src": "/api/konsul",
+      "dest": "/api/konsul.js"
     },
     {
       "src": "/",
-      "dest": "/public/mocca.html"
+      "dest": "/public/konsultan.html"
     },
     {
-      "src": "/mocca",
-      "dest": "/public/mocca.html"
-    },
-    {
-      "src": "/api/session",
-      "dest": "/api/session.js"
+      "src": "/api/direct-message",
+      "dest": "/api/direct-message.js"
     },
     {
       "src": "/api/rare-slots",
@@ -39,10 +35,6 @@
     {
       "src": "/api/whisper-group",
       "dest": "/api/whisper-group.js"
-    },
-    {
-      "src": "/api/whisper-address",
-      "dest": "/api/whisper-address.js"
     },
     {
       "src": "/api/creator-ai",
