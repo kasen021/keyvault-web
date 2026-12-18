@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Crypto Consultant</title>
 <style>
-:root{--ink:#0b2540;--card:rgba(255,255,255,.86);--line:rgba(11,37,64,.16);--brand:#ff8a00;--accent:#4b4bff;--ok:#0a8f4d;--bad:#c2410c;--dim:#40597a}
+:root{--ink:#0b2540;--card:rgba(255,255,255,.88);--line:rgba(11,37,64,.16);--brand:#ff8a00;--accent:#4b4bff;--ok:#0a8f4d;--bad:#c2410c;--dim:#40597a}
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);line-height:1.45}
 body{background:linear-gradient(180deg,#58b2ff 0%,#9ad4ff 52%,#d9f1ff 100%) fixed;overflow-x:hidden}
@@ -24,6 +24,7 @@ body{background:linear-gradient(180deg,#58b2ff 0%,#9ad4ff 52%,#d9f1ff 100%) fixe
 .clock small{display:block;font-weight:500;font-size:.7rem;color:var(--dim)}
 main{position:relative;z-index:1;max-width:640px;margin:0 auto;padding:18px 14px 60px}
 h1{font-size:1.9rem;margin:6px 0 4px;letter-spacing:.3px}
+h2.sec{font-size:1.05rem;margin:20px 0 8px;color:var(--dim)}
 .sub{margin:0 0 18px;color:var(--dim)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;margin-bottom:12px;backdrop-filter:blur(8px);box-shadow:0 6px 20px rgba(11,37,64,.12)}
 .head{display:flex;justify-content:space-between;gap:10px;cursor:pointer}
@@ -37,7 +38,7 @@ h1{font-size:1.9rem;margin:6px 0 4px;letter-spacing:.3px}
 .b-pre{background:rgba(255,138,0,.18);color:#b45f00}
 button{font:inherit;font-weight:700;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:12px;padding:9px 14px;min-height:44px;cursor:pointer;margin:4px 6px 4px 0}
 button.pri{background:var(--brand);border-color:var(--brand);color:#111}
-button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .pill{border-radius:999px;background:#fff;box-shadow:0 2px 8px rgba(11,37,64,.15)}
 input,textarea{font:inherit;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;width:100%;min-height:44px;margin:4px 0}
 .sheet{position:fixed;inset:0;z-index:20;background:rgba(11,37,64,.45);display:flex;align-items:flex-end;justify-content:center}
@@ -52,19 +53,22 @@ input,textarea{font:inherit;color:var(--ink);background:#fff;border:1px solid va
 .bad{color:var(--bad);font-weight:700}
 .item{border-top:1px solid var(--line);padding:10px 0}
 .lock{background:rgba(11,37,64,.08);border-radius:10px;padding:8px 10px;font-weight:600}
+details{margin:10px 0}
+summary{cursor:pointer;font-weight:600;padding:8px 0}
 @media (prefers-reduced-motion:reduce){.neb,.stars{animation:none}}
 </style>
 </head>
 <body>
 <div class="sky"><div class="stars"></div><div class="neb n1"></div><div class="neb n2"></div><div class="neb n3"></div></div>
-<header class="top"><button id="dmBtn" class="pill" onclick="openSheet('dm')">✉ DM</button><div id="clock" class="clock"></div></header>
+<header class="top"><div><button id="dmBtn" class="pill" onclick="openSheet('dm')">✉ DM</button><button id="aiBtn" class="pill" hidden onclick="openSheet('owner')">✦ AI</button></div><div id="clock" class="clock"></div></header>
 <main>
 <h1>Crypto Consultant</h1>
 <p class="sub">Pilih layanan, bayar dengan Bitcoin, lalu langsung ngobrol dengan saya.</p>
 <div id="cards"></div>
 </main>
 <div id="sheet" class="sheet" hidden><div class="panel"><div id="tabs" class="tabs"></div><div id="pane"></div><p><button onclick="closeSheet()">Tutup</button></p></div></div>
-<div id="seedBox" class="sheet" hidden><div class="panel"><h3>Simpan kunci pemulihanmu</h3><p>Kunci ini dipakai kalau kamu ganti HP atau data browser terhapus. Unduh backup dan jangan bagikan ke siapa pun. Alamat dan Anchor Key boleh dibagikan, dan keduanya ada di tab Profil.</p><div id="seedInfo"></div><p><button id="dlSeed">Unduh backup</button><button class="pri" id="seedDone">Saya sudah menyimpan</button></p></div></div>
+<div id="authBox" class="sheet" hidden><div class="panel"><h3>Masuk ke Crypto Consultant</h3><div class="tabs"><button id="aNew">Buat Alamat</button><button id="aLogin">Login</button></div><div id="aPane"></div><p><button onclick="authDone(false)">Batal</button></p></div></div>
+<div id="backupBox" class="sheet" hidden><div class="panel"><h3>Simpan Kode Cadangan</h3><p>Kode Cadangan dipakai kalau semua perangkatmu hilang. Unduh backup dan jangan bagikan ke siapa pun. Alamat, Anchor Key, dan Mean Data ada di tab Profil.</p><div id="backupInfo"></div><p><button id="dlBackup">Unduh backup</button><button class="pri" id="backupDone">Saya sudah menyimpan</button></p></div></div>
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -81,9 +85,11 @@ const K = (a, b) => api('konsul', Object.assign({ action: a }, b || {}));
 const COPY = {
   aktivitas: { tag: 'Bantu melindungi aktivitas terbaru', line: 'Beraktivitas di Internet Aman dan Nyaman', text: 'Kebocoran Data bisa mudah terjadi baik karena kelalaian kamu atau orang terdekat kamu menyalahgunakan data, Pilihan ini cocok untuk kamu yang terus mau beraktivitas dan aktivitasmu dilindungi' },
   gosip: { tag: 'Untuk yang suka gosip', line: 'Bisa sembunyikan chat juga dari teman', text: 'Bagi kamu yang sangat menyukai gosip dan bergosip bersama teman-teman, pilihan ini cocok untuk kamu yang tetap ingin bergosip tanpa harus diintip isi pesan kamu, hanya kamu dan orang-orang yang pantas membacanya bukan orang ketiga, tanpa orang ketiga' },
-  cryptanalysis: { tag: 'Rating keamanan Website atau Sistem yang Kamu punya', line: 'Bantu pilihin Algoritma Kriptografi', text: 'Pilihan ini cocok untuk kamu yang punya website dan khawatir terkena serangan cyber, saya bantu memilih pilihan Algoritma sekaligus Rating Keamanan Web atau Sistem atau Aplikasi kamu' }
+  cryptanalysis: { tag: 'Rating keamanan Website atau Sistem yang Kamu punya', line: 'Bantu pilihin Algoritma Kriptografi', text: 'Pilihan ini cocok untuk kamu yang punya website dan khawatir terkena serangan cyber, saya bantu memilih pilihan Algoritma sekaligus Rating Keamanan Web atau Sistem atau Aplikasi kamu' },
+  pribadi: { tag: 'Untuk kamu dan circle-mu', line: 'Aktivitas Baru + Gosip', text: 'Lindungi aktivitasmu, lalu bergosip bersama teman tanpa diintip orang ketiga.' },
+  lengkap: { tag: 'Semua layanan dalam satu paket', line: 'Aktivitas Baru + Gosip + Cryptanalysis', text: 'Cocok untuk kamu yang punya website dan ingin aktivitas pribadi serta circle-mu ikut aman.' }
 };
-let ST = null, tab = 'pesanan', openCard = '', payTimer = null, curOrder = null;
+let ST = null, tab = 'pesanan', openCard = '', payTimer = null, meanTimer = null, curOrder = null, authResolve = null, authMode = 'new', backupResolve = null;
 
 function tick() {
   const d = new Date();
@@ -94,41 +100,81 @@ tick();
 
 async function loadStatus() {
   ST = await K('status');
+  $('aiBtn').hidden = !(ST && ST.me && ST.me.owner);
   renderCards();
+}
+
+function cardHtml(k) {
+  const s = ST.services[k], c = COPY[k], open = openCard === k;
+  const normal = s.includes.reduce((a, x) => a + ST.services[x].price, 0);
+  const save = s.bundle ? '<p class="line">Normal ' + rp(normal) + ', hemat ' + rp(normal - s.price) + '</p>' : '';
+  return '<div class="card"><div class="head" onclick="toggleCard(\'' + k + '\')"><div><h2>' + esc(s.name) + '<span class="badge ' + (s.ready ? 'b-ok' : 'b-pre') + '">' + (s.ready ? 'Tersedia' : 'Pre-order') + '</span></h2><p class="tag">' + esc(c.tag) + '</p><p class="line">' + esc(c.line) + '</p>' + save + '</div><div class="price">' + rp(s.price) + '</div></div>' +
+    (open ? '<div class="more"><p>' + esc(c.text) + '</p>' + (s.ready ? '' : '<p class="dim">Bagian yang belum tersedia dikerjakan setelah pembayaran. Hasil dikirim lewat DM.</p>') + '<button class="pri" onclick="buy(\'' + k + '\')">Pesan</button></div>' : '') + '</div>';
 }
 
 function renderCards() {
   if (!ST || !ST.services) { $('cards').innerHTML = '<div class="card">Gagal memuat layanan.</div>'; return; }
-  $('cards').innerHTML = Object.keys(ST.services).map(k => {
-    const s = ST.services[k], c = COPY[k], open = openCard === k;
-    return '<div class="card"><div class="head" onclick="toggleCard(\'' + k + '\')"><div><h2>' + esc(s.name) + '<span class="badge ' + (s.ready ? 'b-ok' : 'b-pre') + '">' + (s.ready ? 'Tersedia' : 'Pre-order') + '</span></h2><p class="tag">' + esc(c.tag) + '</p><p class="line">' + esc(c.line) + '</p></div><div class="price">' + rp(s.price) + '</div></div>' +
-      (open ? '<div class="more"><p>' + esc(c.text) + '</p>' + (s.ready ? '' : '<p class="dim">Layanan ini dikerjakan setelah pembayaran. Hasil dikirim lewat DM.</p>') + '<button class="pri" onclick="buy(\'' + k + '\')">Pesan</button></div>' : '') + '</div>';
-  }).join('');
+  const keys = Object.keys(ST.services);
+  $('cards').innerHTML = keys.filter(k => !ST.services[k].bundle).map(cardHtml).join('') + '<h2 class="sec">Paket Entry</h2>' + keys.filter(k => ST.services[k].bundle).map(cardHtml).join('');
 }
-
 function toggleCard(k) { openCard = openCard === k ? '' : k; renderCards(); }
 
-let seedResolve = null;
-function showSeed(r) {
-  $('seedInfo').innerHTML = '<p class="dim">Kunci pemulihan</p><div class="addr">' + esc(r.seed) + '</div>';
-  $('dlSeed').onclick = () => {
+function showBackup(r) {
+  $('backupInfo').innerHTML = '<p class="dim">Kode Cadangan (rahasia)</p><div class="addr">' + esc(r.backup) + '</div>';
+  $('dlBackup').onclick = () => {
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([JSON.stringify({ address: r.address, anchorKey: r.anchorKey, seed: r.seed }, null, 2)], { type: 'application/json' }));
+    a.href = URL.createObjectURL(new Blob([JSON.stringify({ address: r.address, anchorKey: r.anchorKey, backup: r.backup }, null, 2)], { type: 'application/json' }));
     a.download = 'crypto-consultant-backup.json';
     a.click();
   };
-  $('seedBox').hidden = false;
-  return new Promise(res => { seedResolve = res; });
+  $('backupBox').hidden = false;
+  return new Promise(res => { backupResolve = res; });
 }
-$('seedDone').onclick = () => { $('seedBox').hidden = true; if (seedResolve) seedResolve(); };
+$('backupDone').onclick = () => { $('backupBox').hidden = true; if (backupResolve) backupResolve(); };
 
+function needAuth() {
+  return new Promise(res => { authResolve = res; authMode = 'new'; renderAuth(); $('authBox').hidden = false; });
+}
+function authDone(v) {
+  $('authBox').hidden = true;
+  const r = authResolve;
+  authResolve = null;
+  if (r) r(v);
+}
+$('aNew').onclick = () => { authMode = 'new'; renderAuth(); };
+$('aLogin').onclick = () => { authMode = 'login'; renderAuth(); };
+function renderAuth() {
+  $('aNew').className = authMode === 'new' ? 'pri' : '';
+  $('aLogin').className = authMode === 'login' ? 'pri' : '';
+  if (authMode === 'new') {
+    $('aPane').innerHTML = '<p>Alamat SAI-288 dibuat otomatis untukmu. Kamu juga mendapat Kode Cadangan untuk berjaga-jaga kalau semua perangkat hilang.</p><button class="pri" onclick="createAccount()">Buat Alamat</button>';
+  } else {
+    $('aPane').innerHTML = '<input id="lAk" placeholder="Anchor Key" autocomplete="off"><input id="lMean" placeholder="Mean Data" autocomplete="off"><button class="pri" onclick="loginMean()">Login</button><p class="dim">Mean Data ada di tab Profil pada perangkat yang sudah login.</p><details><summary>Semua perangkat hilang? Pakai Kode Cadangan</summary><input id="lBk" placeholder="Kode Cadangan" autocomplete="off"><button onclick="loginBackup()">Login dengan Kode Cadangan</button></details>';
+  }
+}
+async function createAccount() {
+  const r = await api('akun', { action: 'create' });
+  if (!r.success) { alert(r.error); return; }
+  $('authBox').hidden = true;
+  await showBackup(r);
+  await loadStatus();
+  authDone(true);
+}
+async function loginMean() {
+  const r = await api('akun', { action: 'login', anchorKey: $('lAk').value, mean: $('lMean').value });
+  if (!r.success) { alert(r.error); return; }
+  await loadStatus();
+  authDone(true);
+}
+async function loginBackup() {
+  const r = await api('akun', { action: 'login', backup: $('lBk').value });
+  if (!r.success) { alert(r.error); return; }
+  await loadStatus();
+  authDone(true);
+}
 async function ensureAccount() {
   if (ST && ST.me) return true;
-  const r = await api('akun', { action: 'create' });
-  if (!r.success) { alert(r.error); return false; }
-  await showSeed(r);
-  await loadStatus();
-  return true;
+  return await needAuth();
 }
 
 async function buy(service) {
@@ -144,19 +190,24 @@ function openSheet(t) {
   $('sheet').hidden = false;
   renderSheet();
 }
-function closeSheet() { $('sheet').hidden = true; clearInterval(payTimer); }
+function closeSheet() { $('sheet').hidden = true; clearInterval(payTimer); clearInterval(meanTimer); }
 
 async function renderSheet() {
+  clearInterval(payTimer);
+  clearInterval(meanTimer);
   if (tab !== 'bayar' && !(await ensureAccount())) { $('sheet').hidden = true; return; }
   const names = [['pesanan', 'Pesanan'], ['dm', 'DM'], ['profil', 'Profil']];
   if (ST && ST.me && ST.me.owner) names.push(['owner', 'Owner']);
-  $('tabs').innerHTML = names.map(n => '<button class="' + (tab === n[0] ? 'on' : '') + '" onclick="openSheet(\'' + n[0] + '\')">' + n[1] + '</button>').join('');
-  clearInterval(payTimer);
+  $('tabs').innerHTML = names.map(n => '<button class="' + (tab === n[0] ? 'pri' : '') + '" onclick="openSheet(\'' + n[0] + '\')">' + n[1] + '</button>').join('');
   if (tab === 'bayar') return paneBayar();
   if (tab === 'pesanan') return panePesanan();
   if (tab === 'dm') return paneDm('');
   if (tab === 'profil') return paneProfil();
   if (tab === 'owner') return paneOwner();
+}
+
+function copyText(t) {
+  navigator.clipboard.writeText(t).then(() => alert('Tersalin.')).catch(() => alert(t));
 }
 
 function paneBayar() {
@@ -178,10 +229,6 @@ function paneBayar() {
   check();
 }
 
-function copyText(t) {
-  navigator.clipboard.writeText(t).then(() => alert('Tersalin.')).catch(() => alert(t));
-}
-
 async function panePesanan() {
   const r = await K('orders');
   let h = '<h3>Pesananmu</h3>';
@@ -190,7 +237,7 @@ async function panePesanan() {
     (o.status === 'lunas' ? (o.result ? '<p>' + esc(o.result).replace(/\n/g, '<br>') + '</p>' : '<p class="dim">Hasil sedang disiapkan. Cek DM.</p>') : (o.hasResult ? '<div class="lock">Hasil terkunci sampai pembayaran terkonfirmasi.</div><button onclick="resume(\'' + o.id + '\')">Bayar</button>' : '<button onclick="resume(\'' + o.id + '\')">Lanjut bayar</button>')) + '</div>').join('');
   if (r.aktivitas) {
     h += '<h3>Alat Aktivitas Baru (aktif 24 jam)</h3><p class="dim">Riwayat login dan status verifikasi 2 langkah hanya bisa dilihat pemilik akun di aplikasinya, jadi situs ini tidak membacanya dari link. Yang bisa dicek di sini:</p>' +
-      '<div class="item"><b>Cek password bocor</b><p class="dim">Password tidak dikirim ke server kami. Hanya 5 karakter pertama sidik SHA-1 yang dikirim ke layanan pengecekan, dan password dihapus dari kolom setelah dicek.</p><input id="pw" type="password" autocomplete="off" placeholder="Password"><button onclick="pwned()">Cek</button><p id="pwr"></p></div>' +
+      '<div class="item"><b>Cek password bocor</b><p class="dim">Password tidak dikirim ke server kami. Hanya 5 karakter pertama sidik SHA-1 yang dikirim ke layanan pengecekan, dan kolom dikosongkan setelah dicek.</p><input id="pw" type="password" autocomplete="off" placeholder="Password"><button onclick="pwned()">Cek</button><p id="pwr"></p></div>' +
       '<div class="item"><b>Cek email bocor</b><input id="em" type="email" placeholder="Email"><button onclick="emailCheck()">Cek</button><p id="emr"></p></div>' +
       '<div class="item"><b>Langkah di akun sosmu</b><p>Buka pengaturan Keamanan di Instagram, Facebook, TikTok, dan X. Lihat daftar perangkat atau sesi login, keluarkan yang tidak kamu kenal, aktifkan verifikasi 2 langkah, dan pastikan email atau nomor pemulihan milikmu sendiri. Kirim hasil lihatnya lewat DM, saya bantu langkah berikutnya.</p></div>';
   }
@@ -242,36 +289,25 @@ async function dmSend(peer) {
 }
 
 async function paneProfil() {
-  const me = ST.me;
-  const b = await api('akun', { action: 'blocklist' });
   const m = await api('akun', { action: 'me' });
-  $('pane').innerHTML = '<h3>Profil</h3><p class="dim">Alamat</p><div class="addr">' + esc(me.address) + '</div><p class="dim">Anchor Key (boleh dibagikan)</p><div class="addr">' + esc(m.anchorKey || '') + '</div>' +
-    '<h3>Blokir Direct</h3><input id="blk" placeholder="Alamat yang ingin diblokir"><button onclick="blockAddr()">Blokir</button>' +
-    ((b.list || []).map(a => '<div class="item"><div class="addr">' + esc(a) + '</div><button onclick="unblockAddr(\'' + a + '\')">Buka blokir</button></div>').join('') || '<p class="dim">Tidak ada yang diblokir.</p>') +
-    '<h3>Masuk dengan kunci pemulihan</h3><textarea id="seedIn" rows="2" placeholder="Tempel kunci pemulihan atau pilih file backup"></textarea><input id="seedFile" type="file" accept="application/json"><button onclick="loginSeed()">Masuk</button><button onclick="logout()">Keluar</button>';
-  $('seedFile').onchange = e => {
-    const f = e.target.files[0];
-    if (!f) return;
-    const rd = new FileReader();
-    rd.onload = () => { try { $('seedIn').value = JSON.parse(rd.result).seed || ''; } catch (x) { alert('File tidak valid.'); } };
-    rd.readAsText(f);
-  };
+  if (!m.success || m.guest) { $('pane').innerHTML = '<p class="dim">Belum masuk.</p>'; return; }
+  $('pane').innerHTML = '<h3>Profil</h3><p class="dim">Alamat</p><div class="addr">' + esc(m.address) + '</div><button onclick="copyText(\'' + m.address + '\')">Salin alamat</button><p class="dim">Anchor Key (boleh dibagikan)</p><div class="addr">' + esc(m.anchorKey) + '</div><button onclick="copyText(\'' + m.anchorKey + '\')">Salin Anchor Key</button><h3>Mean Data</h3><div class="addr" id="mean">Memuat…</div><p id="meanInfo" class="dim"></p><button onclick="copyText($(\'mean\').textContent)">Salin Mean Data</button><p class="dim">Dipakai bersama Anchor Key untuk login di perangkat lain. Berganti otomatis dan kedaluwarsa dalam beberapa menit.</p><p><button onclick="logout()">Keluar</button></p>';
+  loadMean();
+  meanTimer = setInterval(loadMean, 30000);
 }
-async function blockAddr() { const r = await api('akun', { action: 'block', address: $('blk').value }); if (!r.success) alert(r.error); paneProfil(); }
-async function unblockAddr(a) { await api('akun', { action: 'unblock', address: a }); paneProfil(); }
-async function loginSeed() {
-  const r = await api('akun', { action: 'login', seed: $('seedIn').value });
-  if (!r.success) { alert(r.error); return; }
-  await loadStatus();
-  openSheet('pesanan');
+async function loadMean() {
+  const r = await api('akun', { action: 'mean' });
+  if (!$('mean')) return;
+  if (!r.success) { $('mean').textContent = ''; $('meanInfo').textContent = r.error; return; }
+  $('mean').textContent = r.mean;
+  $('meanInfo').textContent = 'Berlaku sekitar ' + Math.floor(r.valid / 60) + ' menit lagi.';
 }
 async function logout() { await api('akun', { action: 'logout' }); await loadStatus(); closeSheet(); }
 
 async function paneOwner() {
+  $('pane').innerHTML = '<h3>AI Cryptanalysis</h3><input id="aiUrl" placeholder="URL file mentah atau halaman (https)"><textarea id="aiText" rows="4" placeholder="Atau tempel kode, deskripsi sistem"></textarea><button class="pri" onclick="runAi()">Analisa</button><div id="aiOut" class="item" style="white-space:pre-wrap"></div><p><button onclick="paneDm(\'\')">Kotak masuk DM</button></p><div id="ordList"><p class="dim">Memuat pesanan…</p></div>';
   const r = await K('owner_orders');
-  let h = '<h3>Pesanan masuk</h3>' + ((r.orders || []).map(o => '<div class="item"><b>' + esc(o.name) + '</b> · ' + rp(o.price) + ' · <span class="' + (o.status === 'lunas' ? 'ok' : 'dim') + '">' + esc(o.status) + '</span><div class="addr">' + esc(o.buyer) + '</div><textarea id="res-' + o.id + '" rows="2" placeholder="Hasil untuk pembeli (terkunci sampai lunas)">' + esc(o.result) + '</textarea><button onclick="deliver(\'' + o.id + '\')">Simpan hasil</button><button onclick="paneDm(\'' + o.buyer + '\')">DM</button></div>').join('') || '<p class="dim">Belum ada pesanan.</p>');
-  h += '<h3>AI Cryptanalysis</h3><input id="aiUrl" placeholder="URL file mentah atau halaman (https)"><textarea id="aiText" rows="4" placeholder="Atau tempel kode, deskripsi sistem"></textarea><button class="pri" onclick="runAi()">Analisa</button><div id="aiOut" class="item" style="white-space:pre-wrap"></div><p><button onclick="paneDm(\'\')">Kotak masuk DM</button></p>';
-  $('pane').innerHTML = h;
+  $('ordList').innerHTML = '<h3>Pesanan masuk</h3>' + ((r.orders || []).map(o => '<div class="item"><b>' + esc(o.name) + '</b> · ' + rp(o.price) + ' · <span class="' + (o.status === 'lunas' ? 'ok' : 'dim') + '">' + esc(o.status) + '</span><div class="addr">' + esc(o.buyer) + '</div><textarea id="res-' + o.id + '" rows="2" placeholder="Hasil untuk pembeli (terkunci sampai lunas)">' + esc(o.result) + '</textarea><button onclick="deliver(\'' + o.id + '\')">Simpan hasil</button><button onclick="paneDm(\'' + o.buyer + '\')">DM</button></div>').join('') || '<p class="dim">Belum ada pesanan.</p>');
 }
 async function deliver(id) { const r = await K('owner_deliver', { id, result: $('res-' + id).value }); alert(r.success ? 'Tersimpan.' : r.error); }
 async function runAi() {

@@ -1,9 +1,11 @@
 import { redis, withAuth, getSession, genId } from '../lib/config.js';
 
 const SERVICES = {
-  aktivitas: { name: 'Aktivitas Baru', price: 40000, ready: true },
-  gosip: { name: 'Gosip', price: 70000, ready: false },
-  cryptanalysis: { name: 'Cryptanalysis', price: 80000, ready: true }
+  aktivitas: { name: 'Aktivitas Baru', price: 40000, ready: true, includes: ['aktivitas'] },
+  gosip: { name: 'Gosip', price: 25000, ready: false, includes: ['gosip'] },
+  cryptanalysis: { name: 'Cryptanalysis', price: 80000, ready: true, includes: ['cryptanalysis'] },
+  pribadi: { name: 'Paket Entry Pribadi', price: 55000, ready: false, bundle: true, includes: ['aktivitas', 'gosip'] },
+  lengkap: { name: 'Paket Entry Lengkap', price: 120000, ready: false, bundle: true, includes: ['aktivitas', 'gosip', 'cryptanalysis'] }
 };
 const DAY = 86400000;
 const ADDR = /^[0-9a-f]{72}$/;
@@ -37,9 +39,20 @@ async function entitled(me, service) {
   const ids = await jget('konsul:orders:' + me, []);
   for (const id of ids) {
     const o = await jget('konsul:order:' + id, null);
-    if (o && o.service === service && o.status === 'lunas' && Date.now() - o.paidAt < DAY) return true;
+    if (!o || o.status !== 'lunas' || Date.now() - o.paidAt >= DAY) continue;
+    const s = SERVICES[o.service];
+    if (s && s.includes.includes(service)) return true;
   }
   return false;
+}
+
+function publicServices() {
+  const out = {};
+  for (const k of Object.keys(SERVICES)) {
+    const s = SERVICES[k];
+    out[k] = Object.assign({}, s, { ready: s.includes.every(x => SERVICES[x].ready) });
+  }
+  return out;
 }
 
 async function handler(req, res) {
@@ -52,7 +65,7 @@ async function handler(req, res) {
   const ok = o => res.status(200).json(Object.assign({ success: true }, o));
 
   if (act === 'status') {
-    return ok({ services: SERVICES, btc: !!process.env.BTC_MAIN, hibp: !!process.env.HIBP_KEY, owner: ownerAddr(), me: me ? { address: me, owner } : null });
+    return ok({ services: publicServices(), btc: !!process.env.BTC_MAIN, hibp: !!process.env.HIBP_KEY, owner: ownerAddr(), me: me ? { address: me, owner } : null });
   }
 
   if (act === 'order_create') {
@@ -132,7 +145,6 @@ async function handler(req, res) {
     const text = String(body.text || '').trim().substring(0, 1000);
     if (!text) return fail(400, 'Pesan kosong.');
     if (!(await redis.get('acct:' + to))) return fail(404, 'Alamat tujuan tidak dikenal.');
-    if (await redis.sismember('blk:' + to, me)) return fail(403, 'Pesan tidak bisa dikirim.');
     const rk = 'dmrl:' + me + ':' + new Date().toISOString().substring(0, 10);
     const n = await redis.incr(rk);
     if (n === 1) await redis.expire(rk, 90000);
