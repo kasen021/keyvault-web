@@ -189,22 +189,25 @@ async function buy(service) {
 }
 
 function openSheet(t) {
+  if (t !== 'grup') GROUP_ID = '';
   tab = t;
   $('sheet').hidden = false;
   renderSheet();
 }
-function closeSheet() { $('sheet').hidden = true; clearInterval(payTimer); clearInterval(meanTimer); }
+function closeSheet() { $('sheet').hidden = true; clearInterval(payTimer); clearInterval(meanTimer); clearInterval(grpTimer); GROUP_ID = ''; }
 
 async function renderSheet() {
   clearInterval(payTimer);
   clearInterval(meanTimer);
+  clearInterval(grpTimer);
   if (tab !== 'bayar' && !(await ensureAccount())) { $('sheet').hidden = true; return; }
-  const names = [['pesanan', 'Pesanan'], ['dm', 'DM'], ['profil', 'Profil']];
+  const names = [['pesanan', 'Pesanan'], ['dm', 'DM'], ['grup', 'Grup'], ['profil', 'Profil']];
   if (ST && ST.me && ST.me.owner) names.push(['owner', 'Owner']);
   $('tabs').innerHTML = names.map(n => '<button class="' + (tab === n[0] ? 'pri' : '') + '" onclick="openSheet(\'' + n[0] + '\')">' + n[1] + '</button>').join('');
   if (tab === 'bayar') return paneBayar();
   if (tab === 'pesanan') return panePesanan();
   if (tab === 'dm') return paneDm('');
+  if (tab === 'grup') return paneGrup();
   if (tab === 'profil') return paneProfil();
   if (tab === 'owner') return paneOwner();
   if (tab === 'ai') return paneAi();
@@ -224,7 +227,7 @@ function paneBayar() {
     if (!r.success) return;
     if (r.order.status === 'lunas') {
       clearInterval(payTimer);
-      $('payStat').innerHTML = '<span class="ok">Lunas.</span> Terima kasih. Lanjut di tab Pesanan atau DM.';
+      $('payStat').innerHTML = '<span class="ok">Lunas.</span> Terima kasih. Lanjut di tab Pesanan, Grup, atau DM.';
     } else if (r.order.seen) {
       $('payStat').innerHTML = '<span class="ok">Pembayaran terdeteksi di jaringan.</span> Menunggu 1 konfirmasi, biasanya sekitar 10 menit.';
     }
@@ -333,13 +336,13 @@ function paneAi() {
   const thread = AI.peer ? '<label class="dim"><input type="checkbox" id="aiThread" checked style="width:auto;min-height:0"> Sertakan percakapan ini sebagai konteks</label>' : '';
   let body = '', btns = '', ph = 'Catatan tambahan (opsional)';
   if (t === 'aktivitas') {
-    body = '<p class="dim">Isi dari menu keamanan akun klien atau dari chat. Email dicek kebocorannya otomatis. Yang kosong dilewati.</p>' + formHtml('o') + '<textarea id="fBio" rows="2" placeholder="Bio atau profil publik yang terlihat (opsional, salin)"></textarea><div id="oRes"></div>';
+    body = emailBlock('o') + '<p class="dim">Pemeriksaan akun sosial: isi dari menu keamanan akun klien atau dari chat. Yang kosong dilewati.</p>' + formHtml('o') + '<textarea id="fBio" rows="2" placeholder="Bio atau profil publik yang terlihat (opsional, salin)"></textarea><div id="oRes"></div>';
     btns = '<button onclick="ownerCheck()">Periksa</button><button class="pri" onclick="ownerCompose()">Susun balasan (AI)</button>';
   } else if (t === 'gosip') {
     body = '<input id="gN" inputmode="numeric" placeholder="Perkiraan jumlah anggota"><input id="gA" inputmode="numeric" placeholder="Persen anggota aktif bersamaan" value="30"><input id="gR" inputmode="numeric" placeholder="Pesan per menit yang masih nyaman dibaca" value="20"><div id="gOut"></div>';
     btns = '<button onclick="gosipHitung()">Hitung</button><button class="pri" onclick="gosipDraft()">Draf balasan (AI)</button>';
   } else {
-    body = '<input id="fUrl" placeholder="URL file mentah atau halaman (https), boleh dikosongkan" autocomplete="off">';
+    body = '<input id="fUrl" placeholder="Tautan situs, aplikasi, atau repositori GitHub" autocomplete="off">';
     btns = '<button class="pri" onclick="cryptSend()">Analisa</button>';
     ph = 'Tempel kode atau deskripsi sistem';
   }
@@ -498,6 +501,7 @@ async function aiCall(text, shown, fields) {
     $('aiLog').insertAdjacentHTML('beforeend', '<div class="aiMsg bad">' + esc(r.error) + '</div>');
     return;
   }
+  if (r.scanText) L.push({ role: 'assistant', content: r.scanText });
   L.push({ role: 'assistant', content: r.text });
   renderLog();
 }
@@ -508,7 +512,88 @@ async function ringkas(peer) {
   $('rk').innerHTML = r.success ? '<div class="aiMsg">' + esc(r.text).replace(/\n/g, '<br>') + '</div>' : '<div class="aiMsg bad">' + esc(r.error) + '</div>';
 }
 
-const CLIENT_AI = '<div class="item"><b>Periksa akunmu sendiri</b><p class="dim">Buka menu keamanan di tiap akun, lihat jawabannya, lalu isi di sini. Isian akun hanya diproses di perangkatmu.</p>' + formHtml('c') + '<button class="pri" onclick="clientCheck()">Periksa</button><div id="ckOut"></div></div>' +
+let grpTimer = null, GROUP_ID = '';
+const GQ = new URLSearchParams(location.search).get('g') || '';
+const ER = {};
+let GM = { after: 0 };
+
+function emailBlock(p) {
+  return '<div class="item"><b>Analisa email</b><p class="dim">Cek kebocoran, apakah datanya masih bisa dipakai penyerang, dan rating keamanan email domainnya. Passwordmu tidak perlu diketahui.</p><input id="' + p + 'xEmail" placeholder="Alamat email" autocomplete="off"><button class="pri" onclick="emailRun(\'' + p + '\')">Analisa email</button><div id="' + p + 'xOut"></div></div>';
+}
+
+function emailHtml(r) {
+  const col = r.verdictLv >= 3 ? 'bad' : r.verdictLv === 2 ? 'dim' : 'ok';
+  let h = '<p><b>Bisa dipakai lagi?</b><br><span class="' + col + '">' + esc(r.verdict) + '</span></p>';
+  h += r.items.length ? r.items.map(x => '<div class="item"><b>' + esc(x.name) + '</b>' + (x.date ? ' · ' + esc(x.date) : '') + '<br>' + esc(x.pwLabel) + '<br>Alamat IP bocor: ' + (x.ip ? '<b class="bad">Ya</b>' : 'Tidak') + '<br><span class="dim">Data: ' + esc(x.data.join(', ') || '-') + '</span><br>' + esc(x.reuse) + '</div>').join('') : '<p class="ok">Tidak ditemukan di data kebocoran yang diketahui.</p>';
+  if (r.domain) h += '<div class="item"><b>Rating keamanan email domain: ' + r.domain.score + '/10</b> · ' + esc(r.domain.domain) + (r.domain.provider ? ' (' + esc(r.domain.provider) + ')' : '') + '<br>' + r.domain.notes.map(n => esc(n)).join('<br>') + '</div>';
+  h += '<div class="item"><b>Saran</b><br>' + r.advice.map((a, i) => (i + 1) + '. ' + esc(a)).join('<br>') + '</div>';
+  return h;
+}
+
+async function emailRun(p) {
+  const out = $(p + 'xOut');
+  out.innerHTML = '<p class="dim">Menganalisa…</p>';
+  const r = await K('email_report', { email: $(p + 'xEmail').value });
+  if (!r.success) { out.innerHTML = '<p class="bad">' + esc(r.error) + '</p>'; return; }
+  ER[p] = r;
+  out.innerHTML = emailHtml(r) + (p === 'o' ? '<button class="pri" onclick="emailCompose()">Susun balasan (AI)</button>' : '');
+}
+
+async function emailCompose() {
+  const r = ER.o;
+  if (!r) return;
+  const note = $('aiIn') ? $('aiIn').value.trim() : '';
+  if ($('aiIn')) $('aiIn').value = '';
+  await aiCall(r.text + (note ? '\n\nCatatan:\n' + note : ''), 'Susun balasan: ' + r.email + ', ' + r.count + ' kebocoran', {});
+}
+
+async function paneGrup() {
+  if (GROUP_ID) return showGroup(GROUP_ID);
+  const r = await K('group_mine');
+  const link = id => location.origin + '/?g=' + id;
+  let h = '<h3>Grup Gosip</h3><p class="dim">Pesan grup tersimpan di server tanpa enkripsi.</p>';
+  if (r.canCreate) h += '<div class="item"><b>Buat grup</b><input id="gMax" inputmode="numeric" placeholder="Berapa orang maksimal? (0 = tanpa batas)" value="5"><input id="gDel" inputmode="numeric" placeholder="Jeda kirim pesan, 5 sampai 30 detik" value="5"><button class="pri" onclick="createGroup()">Buat grup dan link</button><div id="gNew"></div></div>';
+  else h += '<p class="dim">Pesan layanan Gosip untuk membuat grup. Kamu tetap bisa bergabung ke grup teman lewat link mereka.</p>';
+  h += (r.groups || []).map(g => '<div class="item"><b>Grup ' + esc(g.id) + '</b> · ' + g.count + (g.max ? '/' + g.max : '') + ' anggota · jeda ' + g.delay + ' detik<div class="addr">' + esc(link(g.id)) + '</div><button onclick="copyText(\'' + link(g.id) + '\')">Salin link</button><button class="pri" onclick="openGroup(\'' + g.id + '\')">Buka</button></div>').join('');
+  $('pane').innerHTML = h;
+}
+
+async function createGroup() {
+  const r = await K('group_create', { max: $('gMax').value, delay: $('gDel').value });
+  if (!r.success) { alert(r.error); return; }
+  const link = location.origin + '/?g=' + r.id;
+  $('gNew').innerHTML = '<p class="ok">Grup dibuat. Bagikan link ini ke temanmu:</p><div class="addr">' + esc(link) + '</div><button onclick="copyText(\'' + link + '\')">Salin link</button><button class="pri" onclick="openGroup(\'' + r.id + '\')">Buka grup</button>';
+}
+
+function openGroup(id) { GROUP_ID = id; openSheet('grup'); }
+
+async function showGroup(id) {
+  const j = await K('group_join', { id });
+  if (!j.success) { $('pane').innerHTML = '<p class="bad">' + esc(j.error) + '</p><button onclick="GROUP_ID=\'\';openSheet(\'grup\')">Kembali</button>'; return; }
+  GM = { after: 0 };
+  $('pane').innerHTML = '<h3>Grup ' + esc(id) + '</h3><p class="dim">Jeda kirim ' + j.delay + ' detik. Pesan tersimpan di server tanpa enkripsi.</p><div id="gMsgs"></div><textarea id="gIn" rows="2" placeholder="Tulis pesan"></textarea><button class="pri" onclick="groupSend(\'' + id + '\')">Kirim</button><span id="gWait" class="dim"></span><p><button onclick="GROUP_ID=\'\';openSheet(\'grup\')">Daftar grup</button></p>';
+  const pull = async () => {
+    const r = await K('group_msgs', { id, after: GM.after });
+    if (!r.success || !$('gMsgs')) return;
+    r.messages.forEach(m => {
+      GM.after = Math.max(GM.after, m.ts);
+      $('gMsgs').insertAdjacentHTML('beforeend', '<div class="msg ' + (m.mine ? 'me' : '') + '"><small>' + (m.mine ? 'Kamu' : esc(m.n)) + '</small><br>' + esc(m.text) + '</div>');
+    });
+  };
+  await pull();
+  grpTimer = setInterval(pull, 3000);
+}
+
+async function groupSend(id) {
+  const t = $('gIn').value.trim();
+  if (!t) return;
+  const r = await K('group_send', { id, text: t });
+  if (!r.success) { $('gWait').textContent = r.error; return; }
+  $('gIn').value = '';
+  $('gWait').textContent = '';
+}
+
+const CLIENT_AI = emailBlock('c') + '<div class="item"><b>Periksa akunmu sendiri</b><p class="dim">Buka menu keamanan di tiap akun, lihat jawabannya, lalu isi di sini. Isian akun hanya diproses di perangkatmu.</p>' + formHtml('c') + '<button class="pri" onclick="clientCheck()">Periksa</button><div id="ckOut"></div></div>' +
   '<div class="item"><b>Tanya AI</b><p class="dim">Tulis catatan atau pertanyaan tentang akunmu. Jangan tulis password. Teks dikirim ke AI untuk dianalisa dan tidak disimpan di server kami.</p><label class="dim"><input type="checkbox" id="caUse" checked style="width:auto;min-height:0"> Sertakan hasil pemeriksaan di atas</label><textarea id="caIn" rows="3" placeholder="Pertanyaan atau catatan"></textarea><button class="pri" onclick="clientAi()">Kirim ke AI</button><div id="caOut" class="item" style="white-space:pre-wrap"></div></div>';
 
 async function clientCheck() {
@@ -528,7 +613,7 @@ async function clientAi() {
   $('caOut').textContent = r.success ? r.text : r.error;
 }
 
-loadStatus();
+loadStatus().then(async () => { if (GQ && (await ensureAccount())) openGroup(GQ); });
 </script>
 </body>
 </html>

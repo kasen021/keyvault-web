@@ -1,4 +1,5 @@
 import { redis, withAuth, getSession, genId } from '../lib/config.js';
+import tls from 'tls';
 
 const SERVICES = {
   aktivitas: { name: 'Aktivitas Baru', price: 40000, ready: true, includes: ['aktivitas'] },
@@ -61,7 +62,7 @@ const PROMPTS = {
   aktivitas: PLAIN + ' Kamu menyusun ringkasan dan balasan untuk layanan Aktivitas Baru. Kamu menerima temuan hasil pemeriksaan yang sudah dihitung oleh aturan, hasil cek kebocoran email, dan catatan. Tugasmu hanya merangkum dan menulis balasan.' + DATA_ONLY + ' Susun: Ringkasan (maksimal 3 kalimat). Yang harus dilakukan dulu (maksimal 5 langkah berurutan, sebut akunnya). Draf balasan untuk klien (maksimal 5 kalimat).',
   gosip: PLAIN + ' Kamu menulis balasan untuk klien layanan Gosip. Kamu menerima hasil hitungan batas anggota dan jeda yang sudah dihitung. Pakai angka itu apa adanya dan jangan membuat angka lain. Layanan masih pre-order, jangan menjanjikan fitur yang belum ada. Tulis balasan maksimal 5 kalimat yang menyebut jeda dan batas anggota, dan jelaskan alasannya dalam satu kalimat.',
   ringkas: PLAIN + ' Kamu merangkum percakapan pemilik layanan dengan klien. Pakai kata-kata klien dan jangan menambah hal yang tidak disebut. Keluarkan persis urutan ini: Masalah klien (maksimal 3 kalimat). Layanan yang cocok (satu dari Aktivitas Baru, Gosip, Cryptanalysis, dengan alasan satu kalimat). Data yang sudah ada. Data yang belum ada dan harus diminta. Langkah berikutnya untuk pemilik (maksimal 3).',
-  cryptanalysis: 'Kamu analis kriptografi dan keamanan sistem. Boleh memakai istilah teknis. SAI-288 adalah algoritma Ratchet, bukan hash, dan tidak dipakai untuk enkripsi. Tanpa puisi, tanpa kiasan, tanpa tawaran, tanpa pertanyaan balik, tanpa tanda pagar atau huruf tebal. Susun jawaban: 1) Deskripsi singkat sistem. 2) Rating Keamanan X/10 dan alasannya. 3) Diagnosa kriptografi dan semua jenis kriptografi yang dipakai. 4) Bug atau kelemahan kode bila sumber kode tersedia, sebut lokasinya. 5) Saran keamanan berurutan. Hanya baca dan analisa, jangan menulis ulang kode. Jangan menebak hal yang tidak terlihat dari bahan yang diberikan, sebut bahan apa yang kurang.',
+  cryptanalysis: 'Kamu analis kriptografi dan keamanan sistem. Boleh memakai istilah teknis. SAI-288 adalah algoritma Ratchet, bukan hash, dan tidak dipakai untuk enkripsi. Tanpa puisi, tanpa kiasan, tanpa tawaran, tanpa pertanyaan balik, tanpa tanda pagar atau huruf tebal. Susun jawaban: 1) Deskripsi singkat sistem. 2) Rating Keamanan X/10 dan alasannya. 3) Diagnosa kriptografi dan semua jenis kriptografi yang dipakai. 4) Bug atau kelemahan kode bila sumber kode tersedia, sebut lokasinya. 5) Saran keamanan berurutan. Hanya baca dan analisa, jangan menulis ulang kode. Jika ada hasil pemindaian pasif dengan skor, pakai skor itu sebagai Rating Keamanan dan jangan menghitung ulang; tambahkan diagnosa kriptografi (TLS, sandi, hash, penyimpanan kunci) hanya dari data yang ada. Jika yang diberikan adalah nama aplikasi terkenal tanpa kode, jawab dari pengetahuan umum dan beri label "pengetahuan umum, belum diverifikasi terhadap versi terbaru"; jangan menyebut nomor CVE kecuali kamu yakin, kalau ragu tulis "perlu dicek di database CVE". Jangan menebak hal yang tidak terlihat dari bahan yang diberikan, sebut bahan apa yang kurang.',
   client: PLAIN + ' Kamu membantu klien layanan Aktivitas Baru memahami dan merapikan hasil pemeriksaan akunnya sendiri. Kamu menerima hasil pemeriksaan (jika ada) dan catatan klien.' + DATA_ONLY + ' Jangan minta password. Susun: Yang paling mendesak (maksimal 3 langkah berurutan, sebut akunnya). Yang bisa menyusul.'
 };
 
@@ -114,6 +115,272 @@ async function groq(system, messages) {
 const cleanHist = h => (Array.isArray(h) ? h : []).slice(-10)
   .filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
   .map(m => ({ role: m.role, content: m.content.substring(0, 6000) }));
+
+const SECRET_PATTERNS = [
+  ['kunci akses AWS', /AKIA[0-9A-Z]{16}/, 3],
+  ['kunci privat', /-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----/, 3],
+  ['token GitHub', /gh[pousr]_[A-Za-z0-9]{36,}/, 3],
+  ['kunci API Stripe', /sk_live_[0-9a-zA-Z]{20,}/, 3],
+  ['kunci API Google', /AIza[0-9A-Za-z_-]{35}/, 3],
+  ['token Slack', /xox[baprs]-[0-9A-Za-z-]{10,}/, 3],
+  ['password atau kunci tertulis di kode', /(?:password|passwd|secret|api[_-]?key)\s*[:=]\s*['"][^'"\s]{6,}['"]/i, 2]
+];
+
+function secretScan(path, body) {
+  const out = [];
+  for (const [name, re, lv] of SECRET_PATTERNS) {
+    const m = re.exec(body);
+    if (m) {
+      const line = body.substring(0, m.index).split('\n').length;
+      out.push({ lv, t: name + ' terlihat di ' + path + ' baris ' + line + '. Cabut dan ganti kuncinya, lalu bersihkan dari riwayat git.' });
+    }
+  }
+  return out;
+}
+
+function blockedHost(h) {
+  return /^(localhost|0\.0\.0\.0)$/i.test(h) || /^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h) || /^169\.254\./.test(h) || /\.(internal|local)$/i.test(h) || h.includes(':');
+}
+
+function tlsInfo(host) {
+  return new Promise(res => {
+    const s = tls.connect({ host, port: 443, servername: host, timeout: 6000 }, () => {
+      const c = s.getPeerCertificate();
+      const out = {
+        protocol: s.getProtocol(),
+        cipher: (s.getCipher() || {}).name || '',
+        issuer: (c && c.issuer && (c.issuer.O || c.issuer.CN)) || '',
+        validTo: c && c.valid_to ? new Date(c.valid_to).getTime() : 0,
+        authorized: s.authorized,
+        reason: s.authorizationError ? String(s.authorizationError) : ''
+      };
+      s.end();
+      res(out);
+    });
+    s.on('error', e => res({ error: e.message }));
+    s.on('timeout', () => { s.destroy(); res({ error: 'waktu habis' }); });
+  });
+}
+
+const LVN = ['', 'rendah', 'sedang', 'tinggi'];
+const sortF = F => F.slice().sort((a, b) => b.lv - a.lv);
+const listF = F => sortF(F).map((f, i) => (i + 1) + '. [' + LVN[f.lv] + '] ' + f.t).join('\n');
+
+async function scanGithub(u) {
+  const parts = u.pathname.split('/').filter(Boolean);
+  if (parts.length < 2) return { error: 'Tautan GitHub harus berisi pemilik dan nama repositori.' };
+  const owner = parts[0];
+  const repo = parts[1].replace(/\.git$/, '');
+  const hd = { 'user-agent': 'crypto-consultant', accept: 'application/vnd.github+json' };
+  if (process.env.GITHUB_TOKEN) hd.authorization = 'Bearer ' + process.env.GITHUB_TOKEN;
+  const ri = await fetch('https://api.github.com/repos/' + owner + '/' + repo, { headers: hd }).catch(() => null);
+  if (!ri) return { error: 'GitHub tidak bisa dihubungi.' };
+  if (ri.status === 404) return { error: 'Repositori tidak ditemukan atau privat.' };
+  if (ri.status === 403) return { error: 'Batas GitHub tercapai. Isi GITHUB_TOKEN di Vercel lalu coba lagi.' };
+  if (!ri.ok) return { error: 'GitHub menolak permintaan (' + ri.status + ').' };
+  const info = await ri.json();
+  const branch = parts[2] === 'tree' && parts[3] ? parts[3] : info.default_branch;
+  const tr = await fetch('https://api.github.com/repos/' + owner + '/' + repo + '/git/trees/' + encodeURIComponent(branch) + '?recursive=1', { headers: hd }).catch(() => null);
+  if (!tr || !tr.ok) return { error: 'Daftar berkas repositori tidak bisa dibaca.' };
+  const tj = await tr.json();
+  const files = (tj.tree || []).filter(x => x.type === 'blob' && x.size < 60000 && !/(^|\/)(node_modules|vendor|dist|build|\.next|\.git)\//.test(x.path) && !/\.(png|jpe?g|gif|svg|ico|woff2?|ttf|eot|mp4|mp3|pdf|zip|lock|map)$/i.test(x.path) && !/\.min\.js$/i.test(x.path) && !/(package-lock|yarn\.lock|pnpm-lock)/.test(x.path));
+  const rank = p => {
+    let s = 0;
+    if (/auth|login|session|token|crypto|secret|key|passw|jwt|oauth|sign|encrypt|hash/i.test(p)) s += 5;
+    if (/api|route|server|middleware|handler|controller/i.test(p)) s += 3;
+    if (/(^|\/)(package\.json|requirements\.txt|cargo\.toml|go\.mod|dockerfile|vercel\.json|next\.config|\.env\.example|docker-compose)/i.test(p)) s += 4;
+    if (/\.(js|ts|tsx|jsx|py|rs|go|java|php|rb|c|cpp|cs|kt|swift|sol)$/i.test(p)) s += 2;
+    if (/test|spec|example|docs?\//i.test(p)) s -= 2;
+    return s;
+  };
+  const picked = files.map(f => ({ f, s: rank(f.path) })).filter(x => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 14);
+  const F = [];
+  const chunks = [];
+  let used = 0;
+  for (const { f } of picked) {
+    if (used > 22000) break;
+    const rr = await fetch('https://raw.githubusercontent.com/' + owner + '/' + repo + '/' + branch + '/' + f.path.split('/').map(encodeURIComponent).join('/')).catch(() => null);
+    if (!rr || !rr.ok) continue;
+    const body = (await rr.text()).substring(0, 5000);
+    used += body.length;
+    secretScan(f.path, body).forEach(x => F.push(x));
+    chunks.push('=== ' + f.path + ' ===\n' + body);
+  }
+  const summary = 'Pemindaian repositori ' + owner + '/' + repo + ' (aturan, bukan AI): ' + chunks.length + ' berkas dibaca dari ' + files.length + '. ' + (F.length ? F.length + ' temuan rahasia:\n' + listF(F) : 'Tidak ada pola rahasia di berkas yang dibaca.');
+  const text = summary + '\n\nBahasa utama: ' + (info.language || '-') + '. Cabang: ' + branch + '. Deskripsi: ' + (info.description || '-') + '\nDaftar berkas (sebagian):\n' + files.slice(0, 120).map(x => x.path).join('\n') + '\n\nIsi berkas terpilih:\n' + chunks.join('\n\n');
+  return { text, summary };
+}
+
+async function scanSite(u) {
+  const r = await fetch(u.href, { redirect: 'follow', signal: AbortSignal.timeout(9000), headers: { 'user-agent': 'Mozilla/5.0 (compatible; crypto-consultant-scan)' } }).catch(() => null);
+  if (!r) return { error: 'Situs tidak bisa dijangkau.' };
+  const fin = new URL(r.url);
+  if (blockedHost(fin.hostname)) return { error: 'Alamat tujuan tidak boleh dipindai.' };
+  const html = (await r.text().catch(() => '')).substring(0, 120000);
+  const F = [];
+  let score = 10;
+  const bad = (lv, pen, t) => { F.push({ lv, t }); score -= pen; };
+  const hd = k => r.headers.get(k) || '';
+  const https = fin.protocol === 'https:';
+  if (!https) bad(3, 3, 'Situs tidak memakai HTTPS, jadi data pengunjung bisa disadap.');
+  if (https && !hd('strict-transport-security')) bad(2, 1, 'Tidak ada HSTS. Browser tidak dipaksa selalu memakai HTTPS.');
+  const csp = hd('content-security-policy');
+  if (!csp) bad(2, 1, 'Tidak ada Content-Security-Policy. Skrip sisipan lebih mudah dijalankan penyerang.');
+  if (!hd('x-frame-options') && !/frame-ancestors/i.test(csp)) bad(1, 0.5, 'Halaman bisa dibingkai situs lain (risiko clickjacking).');
+  if (!/nosniff/i.test(hd('x-content-type-options'))) bad(1, 0.5, 'Tidak ada X-Content-Type-Options nosniff.');
+  if (!hd('referrer-policy')) bad(1, 0.25, 'Tidak ada Referrer-Policy.');
+  const sv = hd('server');
+  const xp = hd('x-powered-by');
+  if (xp || /\d/.test(sv)) bad(1, 0.5, 'Server membuka informasi perangkat lunak: ' + [sv, xp].filter(Boolean).join(', ') + '.');
+  const cookies = r.headers.getSetCookie ? r.headers.getSetCookie() : [];
+  let cb = 0;
+  cookies.forEach(c => {
+    const miss = [];
+    if (!/;\s*secure/i.test(c)) miss.push('Secure');
+    if (!/;\s*httponly/i.test(c)) miss.push('HttpOnly');
+    if (!/;\s*samesite/i.test(c)) miss.push('SameSite');
+    if (miss.length) { cb++; F.push({ lv: 2, t: 'Cookie ' + c.split('=')[0] + ' tanpa ' + miss.join(', ') + '.' }); }
+  });
+  if (cb) score -= Math.min(1.5, cb * 0.5);
+  const ext = html.match(/<script[^>]+src=["']https?:\/\/[^"']+["'][^>]*>/gi) || [];
+  const noSri = ext.filter(s => !/integrity=/i.test(s)).length;
+  if (noSri) bad(1, 0.5, noSri + ' skrip dari luar dimuat tanpa Subresource Integrity.');
+  if (https && /(?:src|href|action)=["']http:\/\/[^"']+/i.test(html)) bad(2, 1, 'Ada sumber daya yang dimuat lewat http di halaman https (mixed content).');
+  let ti = null;
+  if (https) {
+    ti = await tlsInfo(fin.hostname);
+    if (ti.error) bad(2, 1, 'Sambungan TLS tidak bisa diperiksa: ' + ti.error + '.');
+    else {
+      if (!ti.authorized) bad(3, 3, 'Sertifikat tidak tepercaya: ' + ti.reason + '.');
+      if (/^TLSv1(\.0|\.1)?$/.test(ti.protocol || '')) bad(3, 2, 'Protokol ' + ti.protocol + ' sudah usang.');
+      const days = ti.validTo ? Math.floor((ti.validTo - Date.now()) / 86400000) : null;
+      if (days !== null && days < 14) bad(2, 1, 'Sertifikat habis dalam ' + days + ' hari.');
+    }
+  }
+  const sec = await fetch(fin.origin + '/.well-known/security.txt', { signal: AbortSignal.timeout(5000) }).catch(() => null);
+  if (!sec || !sec.ok) F.push({ lv: 1, t: 'Tidak ada security.txt untuk pelaporan celah.' });
+  score = Math.max(1, Math.round(score * 10) / 10);
+  const summary = 'Pemindaian pasif situs (aturan, bukan AI) untuk ' + fin.href + ': skor ' + score + '/10.\n' + (F.length ? listF(F) : 'Tidak ada temuan.');
+  const facts = 'Fakta: HTTPS ' + (https ? 'ya' : 'tidak') + '; TLS ' + (ti && !ti.error ? ti.protocol + ', sandi ' + ti.cipher + ', penerbit ' + ti.issuer : '-') + '; HSTS ' + (hd('strict-transport-security') ? 'ada' : 'tidak ada') + '; CSP ' + (csp ? 'ada' : 'tidak ada') + '; server ' + (sv || '-') + '.';
+  return { text: summary + '\n' + facts + '\n\nCuplikan HTML:\n' + html.substring(0, 6000), summary };
+}
+
+async function scanTarget(raw) {
+  let u;
+  try { u = new URL(raw); } catch (e) { return { error: 'URL tidak valid.' }; }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return { error: 'URL harus http atau https.' };
+  if (blockedHost(u.hostname)) return { error: 'Alamat itu tidak boleh dipindai.' };
+  if (u.hostname === 'github.com' || u.hostname === 'www.github.com') return scanGithub(u);
+  return scanSite(u);
+}
+
+async function doh(name, type) {
+  const r = await fetch('https://cloudflare-dns.com/dns-query?name=' + encodeURIComponent(name) + '&type=' + type, { headers: { accept: 'application/dns-json' }, signal: AbortSignal.timeout(6000) }).catch(() => null);
+  if (!r || !r.ok) return null;
+  return r.json().catch(() => null);
+}
+const txt = d => (d && d.Answer ? d.Answer.filter(a => a.type === 16).map(a => String(a.data).replace(/^"|"$/g, '').replace(/"\s*"/g, '')) : []);
+
+async function domainRating(domain) {
+  const [mx, tx, dm, ms, tr] = await Promise.all([doh(domain, 'MX'), doh(domain, 'TXT'), doh('_dmarc.' + domain, 'TXT'), doh('_mta-sts.' + domain, 'TXT'), doh('_smtp._tls.' + domain, 'TXT')]);
+  if (!mx) return null;
+  const mxs = (mx.Answer || []).filter(a => a.type === 15).map(a => String(a.data).split(' ').pop().replace(/\.$/, '').toLowerCase());
+  const j = mxs.join(' ');
+  const provider = /google/.test(j) ? 'Google' : /outlook|microsoft/.test(j) ? 'Microsoft' : /zoho/.test(j) ? 'Zoho' : /yahoo/.test(j) ? 'Yahoo' : (mxs[0] || '');
+  const notes = [];
+  const advice = [];
+  let score = 0;
+  if (mxs.length) { score += 1; notes.push('MX: ada' + (provider ? ' (' + provider + ')' : '') + '.'); } else notes.push('MX: tidak ada. Domain ini tidak menerima email.');
+  const spf = txt(tx).find(x => /^v=spf1/i.test(x));
+  if (!spf) { notes.push('SPF: tidak ada.'); advice.push('Pasang record SPF supaya email dari domain ini sulit dipalsukan.'); }
+  else if (/-all\b/.test(spf)) { score += 2; notes.push('SPF: ketat (-all).'); }
+  else if (/~all\b/.test(spf)) { score += 1.5; notes.push('SPF: sedang (~all).'); advice.push('Ubah SPF dari ~all ke -all bila semua pengirim sudah terdaftar.'); }
+  else { score += 0.5; notes.push('SPF: longgar.'); advice.push('Perketat SPF dengan akhiran -all.'); }
+  const dmarc = txt(dm).find(x => /^v=DMARC1/i.test(x));
+  const pol = dmarc ? ((dmarc.match(/;\s*p=(\w+)/i) || [])[1] || '').toLowerCase() : '';
+  if (!dmarc) { notes.push('DMARC: tidak ada.'); advice.push('Pasang DMARC dengan kebijakan quarantine atau reject.'); }
+  else if (pol === 'reject') { score += 3; notes.push('DMARC: reject (ketat).'); }
+  else if (pol === 'quarantine') { score += 2; notes.push('DMARC: quarantine.'); advice.push('Naikkan DMARC ke reject setelah laporan bersih.'); }
+  else { score += 1; notes.push('DMARC: ' + (pol || 'tidak jelas') + ' (hanya memantau).'); advice.push('Naikkan kebijakan DMARC dari none ke quarantine atau reject.'); }
+  const sts = txt(ms).find(x => /^v=STSv1/i.test(x));
+  if (!sts) { notes.push('MTA-STS: tidak ada.'); advice.push('Aktifkan MTA-STS agar pengiriman email antar server wajib terenkripsi TLS.'); }
+  else {
+    const pr = await fetch('https://mta-sts.' + domain + '/.well-known/mta-sts.txt', { signal: AbortSignal.timeout(5000) }).catch(() => null);
+    const body = pr && pr.ok ? await pr.text().catch(() => '') : '';
+    const mode = (body.match(/mode:\s*(\w+)/i) || [])[1] || '';
+    if (/enforce/i.test(mode)) { score += 2; notes.push('MTA-STS: mode enforce.'); }
+    else if (/testing/i.test(mode)) { score += 1; notes.push('MTA-STS: mode testing.'); advice.push('Ubah MTA-STS ke mode enforce.'); }
+    else { score += 1; notes.push('MTA-STS: ada, kebijakannya tidak terbaca.'); }
+  }
+  if (mx.AD === true) { score += 1.5; notes.push('DNSSEC: aktif.'); } else { notes.push('DNSSEC: tidak aktif.'); advice.push('Aktifkan DNSSEC di pendaftar domain.'); }
+  if (txt(tr).some(x => /^v=TLSRPTv1/i.test(x))) { score += 0.5; notes.push('TLS-RPT: ada.'); } else notes.push('TLS-RPT: tidak ada.');
+  if (['Google', 'Microsoft', 'Zoho', 'Yahoo'].includes(provider)) notes.push('Ini menilai domain penyedia email, bukan akunmu. Keamanan akunmu ditentukan password dan verifikasi 2 langkah.');
+  return { domain, provider, score: Math.round(score * 10) / 10, notes, advice };
+}
+
+async function analytics(email) {
+  const r = await fetch('https://api.xposedornot.com/v1/breach-analytics?email=' + encodeURIComponent(email), { headers: { 'user-agent': 'crypto-consultant' } }).catch(() => null);
+  if (!r) return { error: 'Layanan pengecekan tidak bisa dihubungi.' };
+  if (r.status === 404) return { breaches: [] };
+  if (r.status === 429) return { error: 'Layanan pengecekan sedang dibatasi. Coba lagi beberapa menit lagi.' };
+  if (!r.ok) return { error: 'Layanan pengecekan menolak permintaan (' + r.status + ').' };
+  const j = await r.json().catch(() => null);
+  const det = j && j.ExposedBreaches && Array.isArray(j.ExposedBreaches.breaches_details) ? j.ExposedBreaches.breaches_details : [];
+  return { breaches: det.map(b => ({ name: String(b.breach || b.breach_id || b.name || '?'), date: String(b.xposed_date || b.breached_date || ''), pw: String(b.password_risk || 'unknown').toLowerCase(), data: String(b.xposed_data || '').split(';').map(s => s.trim()).filter(Boolean), records: Number(b.xposed_records) || 0 })) };
+}
+
+const PWL = { plaintext: 'Password tersimpan terbuka (tanpa sandi)', easytocrack: 'Password disandikan lemah, mudah dipecahkan', hardtocrack: 'Password disandikan kuat, sulit dipecahkan', unknown: 'Cara penyimpanan password tidak diketahui' };
+
+function judgeBreach(b) {
+  const hasPw = b.data.some(x => /passw/i.test(x));
+  const ip = b.data.some(x => /ip address/i.test(x));
+  const pers = b.data.filter(x => !/ip address|email|passw|username/i.test(x));
+  const year = (b.date.match(/\d{4}/) || [''])[0];
+  let lv = 1;
+  let reuse = 'Hanya email yang bocor. Tidak bisa dipakai masuk akun. Risikonya spam dan phishing.';
+  if (hasPw && (b.pw === 'plaintext' || b.pw === 'easytocrack')) { lv = 3; reuse = 'Masih bisa dipakai kalau password akun itu, atau akun lain dengan password yang sama, belum diganti' + (year ? ' sejak ' + year : '') + '.'; }
+  else if (hasPw && b.pw === 'hardtocrack') { lv = 1; reuse = 'Sulit dipakai. Hanya berbahaya kalau passwordmu pendek atau umum.'; }
+  else if (hasPw) { lv = 2; reuse = 'Cara penyimpanannya tidak diketahui. Anggap bisa dipakai sampai passwordnya diganti.'; }
+  else if (pers.length) { lv = 2; reuse = 'Tidak bisa dipakai masuk akun, tapi bisa dipakai untuk menyamar atau menipu karena ' + pers.slice(0, 4).join(', ') + ' ikut bocor.'; }
+  return { name: b.name, date: b.date, records: b.records, hasPw, pwLabel: hasPw ? (PWL[b.pw] || PWL.unknown) : 'Password tidak ikut bocor', ip, data: b.data, lv, reuse };
+}
+
+async function emailReport(email) {
+  let a = await analytics(email);
+  if (a.error) {
+    const b = await breachLookup(email);
+    if (b.error) return { error: a.error };
+    a = { breaches: b.breaches.map(x => ({ name: x.name, date: x.date || '', pw: 'unknown', data: x.data || [], records: 0 })) };
+  }
+  const items = a.breaches.map(judgeBreach).sort((x, y) => y.lv - x.lv);
+  const top = items.reduce((m, x) => Math.max(m, x.lv), 0);
+  const verdict = !items.length ? 'Tidak ada kebocoran yang diketahui. Ini bukan jaminan aman.' : top === 3 ? 'YA. Ada data yang masih bisa dipakai penyerang untuk masuk akun.' : top === 2 ? 'SEBAGIAN. Tidak langsung bisa masuk akun, tapi bisa dipakai untuk menyamar atau menipu.' : 'KECIL. Data yang bocor sulit dipakai.';
+  const advice = [];
+  if (items.some(x => x.lv === 3)) advice.push('Ganti password semua akun yang memakai email ini, mulai dari email, bank, dan akun penting. Satu akun satu password.');
+  if (items.some(x => x.hasPw)) advice.push('Aktifkan verifikasi 2 langkah dengan aplikasi autentikator di akun yang memakai email ini.');
+  if (items.some(x => x.lv === 2 && !x.hasPw)) advice.push('Waspada telepon, SMS, atau pesan yang menyebut data pribadimu. Jangan pernah membagikan kode OTP.');
+  const ipb = items.filter(x => x.ip).map(x => x.name);
+  if (ipb.length) advice.push('Alamat IP ikut bocor di ' + ipb.join(', ') + '. IP rumah bisa berganti sehingga risikonya kecil. Restart modem atau pakai VPN bila khawatir.');
+  let domain = null;
+  try { domain = await domainRating(email.split('@')[1]); } catch (e) { domain = null; }
+  if (domain) domain.advice.forEach(x => advice.push(x));
+  if (!advice.length) advice.push('Tidak ada tindakan mendesak. Tetap pakai password unik dan verifikasi 2 langkah.');
+  const lines = ['Email: ' + email, 'Jumlah kebocoran: ' + items.length, 'Bisa dipakai lagi: ' + verdict];
+  items.forEach(x => lines.push('- ' + x.name + (x.date ? ' (' + x.date + ')' : '') + ': ' + x.pwLabel + '; IP bocor: ' + (x.ip ? 'ya' : 'tidak') + '; data: ' + (x.data.join(', ') || '-') + '; ' + x.reuse));
+  if (domain) lines.push('Rating keamanan email domain ' + domain.domain + ': ' + domain.score + '/10. ' + domain.notes.join(' '));
+  lines.push('Saran: ' + advice.join(' | '));
+  return { email, count: items.length, verdict, verdictLv: top, items, advice, domain, text: lines.join('\n') };
+}
+
+async function openGosipOrder(me) {
+  const ids = await jget('konsul:orders:' + me, []);
+  for (const id of ids) {
+    const o = await jget('konsul:order:' + id, null);
+    const s = o && SERVICES[o.service];
+    if (o && o.status === 'lunas' && s && s.includes.includes('gosip') && !o.groupId) return o;
+  }
+  return null;
+}
 
 async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
@@ -233,6 +500,80 @@ async function handler(req, res) {
     return ok({ breaches: lk.breaches });
   }
 
+  if (act === 'email_report') {
+    if (!owner && !(await entitled(me, 'aktivitas'))) return fail(403, 'Layanan Aktivitas Baru belum aktif.');
+    const email = String(body.email || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(400, 'Email tidak valid.');
+    const rep = await emailReport(email);
+    if (rep.error) return fail(502, rep.error);
+    return ok(rep);
+  }
+
+  if (act === 'group_create') {
+    const max = Math.min(500, Math.max(0, parseInt(body.max, 10) || 0));
+    const delay = Math.min(30, Math.max(5, parseInt(body.delay, 10) || 5));
+    const o = owner ? null : await openGosipOrder(me);
+    if (!owner && !o) return fail(403, 'Layanan Gosip belum aktif atau kuota grup sudah terpakai.');
+    const g = { id: genId(6), owner: me, max, delay, ts: Date.now(), members: [me] };
+    await jset('grp:' + g.id, g);
+    const mine = await jget('grp:mine:' + me, []);
+    mine.push(g.id);
+    await jset('grp:mine:' + me, mine);
+    if (o) { o.groupId = g.id; await jset('konsul:order:' + o.id, o); }
+    return ok({ id: g.id, max, delay });
+  }
+
+  if (act === 'group_mine') {
+    const ids = await jget('grp:mine:' + me, []);
+    const out = [];
+    for (const id of ids.slice(-20)) {
+      const g = await jget('grp:' + id, null);
+      if (g) out.push({ id: g.id, max: g.max, delay: g.delay, count: g.members.length });
+    }
+    return ok({ groups: out, canCreate: owner || !!(await openGosipOrder(me)) });
+  }
+
+  if (['group_info', 'group_join', 'group_send', 'group_msgs', 'group_set'].includes(act)) {
+    const g = await jget('grp:' + String(body.id || ''), null);
+    if (!g) return fail(404, 'Grup tidak ditemukan.');
+    const isMember = g.members.includes(me);
+    if (act === 'group_info') return ok({ id: g.id, max: g.max, delay: g.delay, count: g.members.length, member: isMember });
+    if (act === 'group_join') {
+      if (!isMember) {
+        if (g.max > 0 && g.members.length >= g.max) return fail(409, 'Grup sudah penuh.');
+        g.members.push(me);
+        await jset('grp:' + g.id, g);
+        const mine = await jget('grp:mine:' + me, []);
+        if (!mine.includes(g.id)) { mine.push(g.id); await jset('grp:mine:' + me, mine); }
+      }
+      return ok({ id: g.id, delay: g.delay, count: g.members.length });
+    }
+    if (!isMember) return fail(403, 'Gabung grup dulu.');
+    if (act === 'group_set') {
+      if (g.owner !== me) return fail(403, 'Hanya pembuat grup.');
+      g.max = Math.min(500, Math.max(0, parseInt(body.max, 10) || 0));
+      g.delay = Math.min(30, Math.max(5, parseInt(body.delay, 10) || g.delay));
+      await jset('grp:' + g.id, g);
+      return ok({ max: g.max, delay: g.delay });
+    }
+    if (act === 'group_send') {
+      const text = String(body.text || '').trim().substring(0, 500);
+      if (!text) return fail(400, 'Pesan kosong.');
+      const got = await redis.set('gd:' + g.id + ':' + me, '1', { ex: g.delay, nx: true });
+      if (!got) {
+        const w = await redis.ttl('gd:' + g.id + ':' + me);
+        return fail(429, 'Tunggu ' + (w > 0 ? w : g.delay) + ' detik lagi.');
+      }
+      const m = await jget('grp:msgs:' + g.id, []);
+      m.push({ n: me.substring(0, 6), me, text, ts: Date.now() });
+      await jset('grp:msgs:' + g.id, m.slice(-300));
+      return ok({});
+    }
+    const after = Number(body.after) || 0;
+    const m = await jget('grp:msgs:' + g.id, []);
+    return ok({ messages: m.filter(x => x.ts > after).map(x => ({ n: x.n, mine: x.me === me, text: x.text, ts: x.ts })), count: g.members.length, delay: g.delay, max: g.max });
+  }
+
   if (act === 'client_ai') {
     if (!(await entitled(me, 'aktivitas'))) return fail(403, 'Layanan Aktivitas Baru belum aktif.');
     const rk = 'cairl:' + me + ':' + new Date().toISOString().substring(0, 10);
@@ -298,12 +639,13 @@ async function handler(req, res) {
     } else if (!text.trim() && !ctx) {
       return fail(400, 'Isi pesan.');
     }
+    let scanText = '';
     const url = String(f.url || body.url || '').trim();
     if (tool === 'cryptanalysis' && url) {
-      if (!/^https:\/\//.test(url)) return fail(400, 'URL harus https.');
-      const r = await fetch(url).catch(() => null);
-      if (!r || !r.ok) return fail(400, 'URL tidak bisa dibaca.');
-      ctx += 'Isi URL:\n' + (await r.text()).substring(0, 40000) + '\n\n';
+      const sc = await scanTarget(url);
+      if (sc.error) return fail(400, sc.error);
+      ctx += sc.text + '\n\n';
+      scanText = sc.summary;
     }
     if ((body.withThread || tool === 'ringkas') && ADDR.test(String(body.peer || ''))) {
       const t = await jget(pairKey(me, body.peer), []);
@@ -314,7 +656,7 @@ async function handler(req, res) {
     const last = text.trim() || (tool === 'ringkas' ? 'Rangkum percakapan di atas.' : 'Analisa data di atas.');
     const out = await groq(PROMPTS[tool], hist.concat([{ role: 'user', content: ctx + last }]));
     if (out.error) return fail(502, out.error);
-    return ok({ text: out.text });
+    return ok({ text: out.text, scanText });
   }
 
   return fail(400, 'Aksi tidak dikenal.');
