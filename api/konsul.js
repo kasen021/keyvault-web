@@ -56,11 +56,13 @@ function publicServices() {
 }
 
 const PLAIN = 'Tulis dalam bahasa Indonesia sehari-hari yang sederhana, kalimat pendek, tanpa istilah teknis yang tidak perlu dan tanpa kata asing bila ada padanan Indonesia. Langsung ke inti. Tanpa puisi, tanpa kiasan, tanpa tawaran, tanpa pertanyaan balik, tanpa tanda pagar atau huruf tebal.';
+const DATA_ONLY = ' Aturan wajib: setiap kalimat harus menyebut data yang diberikan (nama akun, angka, atau isian). Jangan menambah temuan yang tidak ada di data. Kalau suatu hal tidak ada datanya, tulis satu baris "Belum ada data: ..." lalu jangan membahasnya lagi. Dilarang memberi saran umum yang tidak terkait data. Kamu tidak bisa membuka akun siapa pun.';
 const PROMPTS = {
-  aktivitas: PLAIN + ' Kamu penasihat keamanan akun untuk layanan Aktivitas Baru. Kamu menerima hasil pengecekan kebocoran email (jika ada), tautan akun media sosial yang disebut, dan catatan dari pemilik layanan atau klien. Kamu tidak bisa membuka akun siapa pun, jadi kamu tidak bisa melihat riwayat login, status verifikasi 2 langkah, atau kontak pemulihan. Jangan menebak hal itu. Katakan bahwa pemilik akun harus melihatnya sendiri di menu keamanan akunnya, lalu sebutkan apa yang harus dicari. Susun jawaban dengan urutan: Temuan (hanya dari data yang ada), Tingkat risiko (rendah, sedang, atau tinggi) beserta alasannya, Langkah yang harus dilakukan (berurutan, paling penting dulu), Kalimat siap kirim untuk klien. Kalau tidak ada kebocoran, katakan tidak ditemukan dan jangan anggap itu berarti pasti aman.',
-  gosip: PLAIN + ' Kamu pengatur grup untuk layanan Gosip: grup chat tertutup dengan batas jumlah anggota atau tanpa batas, dan jeda antar pesan 5 sampai 30 detik supaya tidak jadi spam. Layanan ini masih pre-order, jadi jangan menjanjikan fitur yang belum ada. Dari keterangan yang diberikan, sarankan batas anggota dan jeda yang cocok beserta alasan singkatnya, jelaskan cara membagikan tautan grup dengan aman, lalu tulis kalimat siap kirim untuk klien. Jangan mengarang cara kerja teknis.',
+  aktivitas: PLAIN + ' Kamu menyusun ringkasan dan balasan untuk layanan Aktivitas Baru. Kamu menerima temuan hasil pemeriksaan yang sudah dihitung oleh aturan, hasil cek kebocoran email, dan catatan. Tugasmu hanya merangkum dan menulis balasan.' + DATA_ONLY + ' Susun: Ringkasan (maksimal 3 kalimat). Yang harus dilakukan dulu (maksimal 5 langkah berurutan, sebut akunnya). Draf balasan untuk klien (maksimal 5 kalimat).',
+  gosip: PLAIN + ' Kamu menulis balasan untuk klien layanan Gosip. Kamu menerima hasil hitungan batas anggota dan jeda yang sudah dihitung. Pakai angka itu apa adanya dan jangan membuat angka lain. Layanan masih pre-order, jangan menjanjikan fitur yang belum ada. Tulis balasan maksimal 5 kalimat yang menyebut jeda dan batas anggota, dan jelaskan alasannya dalam satu kalimat.',
+  ringkas: PLAIN + ' Kamu merangkum percakapan pemilik layanan dengan klien. Pakai kata-kata klien dan jangan menambah hal yang tidak disebut. Keluarkan persis urutan ini: Masalah klien (maksimal 3 kalimat). Layanan yang cocok (satu dari Aktivitas Baru, Gosip, Cryptanalysis, dengan alasan satu kalimat). Data yang sudah ada. Data yang belum ada dan harus diminta. Langkah berikutnya untuk pemilik (maksimal 3).',
   cryptanalysis: 'Kamu analis kriptografi dan keamanan sistem. Boleh memakai istilah teknis. SAI-288 adalah algoritma Ratchet, bukan hash, dan tidak dipakai untuk enkripsi. Tanpa puisi, tanpa kiasan, tanpa tawaran, tanpa pertanyaan balik, tanpa tanda pagar atau huruf tebal. Susun jawaban: 1) Deskripsi singkat sistem. 2) Rating Keamanan X/10 dan alasannya. 3) Diagnosa kriptografi dan semua jenis kriptografi yang dipakai. 4) Bug atau kelemahan kode bila sumber kode tersedia, sebut lokasinya. 5) Saran keamanan berurutan. Hanya baca dan analisa, jangan menulis ulang kode. Jangan menebak hal yang tidak terlihat dari bahan yang diberikan, sebut bahan apa yang kurang.',
-  client: PLAIN + ' Kamu asisten Aktivitas Baru untuk klien. Klien menempelkan catatan tentang akunnya sendiri. Jelaskan artinya dan beri langkah pengamanan berurutan yang singkat. Jangan minta password. Kamu tidak bisa membuka akun mereka. Kalau catatannya kurang, sebut satu atau dua hal yang perlu mereka lihat di menu keamanan akunnya.'
+  client: PLAIN + ' Kamu membantu klien layanan Aktivitas Baru memahami dan merapikan hasil pemeriksaan akunnya sendiri. Kamu menerima hasil pemeriksaan (jika ada) dan catatan klien.' + DATA_ONLY + ' Jangan minta password. Susun: Yang paling mendesak (maksimal 3 langkah berurutan, sebut akunnya). Yang bisa menyusul.'
 };
 
 async function breachLookup(email) {
@@ -223,7 +225,7 @@ async function handler(req, res) {
   }
 
   if (act === 'breach_email') {
-    if (!(await entitled(me, 'aktivitas'))) return fail(403, 'Layanan Aktivitas Baru belum aktif.');
+    if (!owner && !(await entitled(me, 'aktivitas'))) return fail(403, 'Layanan Aktivitas Baru belum aktif.');
     const email = String(body.email || '').trim().toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail(400, 'Email tidak valid.');
     const lk = await breachLookup(email);
@@ -277,26 +279,23 @@ async function handler(req, res) {
   }
 
   if (act === 'owner_ai') {
-    const tool = body.tool === 'aktivitas' || body.tool === 'gosip' ? body.tool : 'cryptanalysis';
+    const tool = ['aktivitas', 'gosip', 'ringkas'].includes(body.tool) ? body.tool : 'cryptanalysis';
     const text = String(body.text || '').substring(0, 20000);
     const f = body.fields && typeof body.fields === 'object' ? body.fields : {};
     let ctx = '';
     if (tool === 'aktivitas') {
-      const found = new Set();
-      const pool = String(f.email || '') + ' ' + text;
-      (pool.match(/[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+/g) || []).slice(0, 3).forEach(x => found.add(x.toLowerCase()));
-      for (const em of found) {
+      const em = String(f.email || '').trim().toLowerCase();
+      if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) {
         const lk = await breachLookup(em);
         let line = 'tidak ditemukan di data kebocoran yang diketahui';
         if (lk.error) line = 'pengecekan gagal (' + lk.error + ')';
-        else if (lk.breaches.length) line = lk.breaches.length + ' kebocoran: ' + lk.breaches.map(b => b.name + (b.date ? ' (' + b.date + ')' : '') + (b.data && b.data.length ? ', data: ' + b.data.join(', ') : '')).join('; ');
-        ctx += 'Hasil cek kebocoran untuk ' + em + ': ' + line + '\n';
+        else if (lk.breaches.length) line = lk.breaches.length + ' kebocoran: ' + lk.breaches.map(b => b.name + (b.date ? ' (' + b.date + ')' : '')).join('; ');
+        ctx += 'Hasil cek kebocoran untuk ' + em + ': ' + line + '\n\n';
       }
-      const links = String(f.links || '').trim();
-      if (links) ctx += 'Akun yang disebut: ' + links.substring(0, 800) + '\n';
-      if (ctx) ctx += '\n';
-      if (!ctx && !text.trim()) return fail(400, 'Isi email, tautan akun, atau catatan.');
-    } else if (!text.trim()) {
+    }
+    if (tool === 'ringkas') {
+      if (!ADDR.test(String(body.peer || ''))) return fail(400, 'Buka percakapan klien dulu.');
+    } else if (!text.trim() && !ctx) {
       return fail(400, 'Isi pesan.');
     }
     const url = String(f.url || body.url || '').trim();
@@ -306,11 +305,14 @@ async function handler(req, res) {
       if (!r || !r.ok) return fail(400, 'URL tidak bisa dibaca.');
       ctx += 'Isi URL:\n' + (await r.text()).substring(0, 40000) + '\n\n';
     }
-    if (body.withThread && ADDR.test(String(body.peer || ''))) {
+    if ((body.withThread || tool === 'ringkas') && ADDR.test(String(body.peer || ''))) {
       const t = await jget(pairKey(me, body.peer), []);
+      if (tool === 'ringkas' && !t.length) return fail(400, 'Percakapan masih kosong.');
       ctx += 'Percakapan dengan klien:\n' + t.slice(-20).map(m => (m.from === me ? 'Saya: ' : 'Klien: ') + m.text).join('\n') + '\n\n';
     }
-    const out = await groq(PROMPTS[tool], cleanHist(body.history).concat([{ role: 'user', content: ctx + (text.trim() || 'Analisa data di atas.') }]));
+    const hist = tool === 'ringkas' ? [] : cleanHist(body.history);
+    const last = text.trim() || (tool === 'ringkas' ? 'Rangkum percakapan di atas.' : 'Analisa data di atas.');
+    const out = await groq(PROMPTS[tool], hist.concat([{ role: 'user', content: ctx + last }]));
     if (out.error) return fail(502, out.error);
     return ok({ text: out.text });
   }

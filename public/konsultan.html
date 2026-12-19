@@ -40,7 +40,7 @@ button{font:inherit;font-weight:700;color:var(--ink);background:#fff;border:1px 
 button.pri{background:var(--brand);border-color:var(--brand);color:#111}
 button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .pill{border-radius:999px;background:#fff;box-shadow:0 2px 8px rgba(11,37,64,.15)}
-input,textarea{font:inherit;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;width:100%;min-height:44px;margin:4px 0}
+input,textarea,select{font:inherit;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;width:100%;min-height:44px;margin:4px 0}
 .sheet{position:fixed;inset:0;z-index:20;background:rgba(11,37,64,.45);display:flex;align-items:flex-end;justify-content:center}
 .panel{background:#f4faff;width:100%;max-width:640px;max-height:88vh;overflow:auto;border-radius:22px 22px 0 0;padding:14px 14px calc(18px + env(safe-area-inset-bottom,0px))}
 .tabs{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px}
@@ -281,8 +281,8 @@ async function paneDm(peer) {
   }
   const r = await K('dm_thread', { peer });
   const msgs = (r.messages || []).map(m => '<div class="msg ' + (m.from === ST.me.address ? 'me' : '') + '">' + esc(m.text) + '</div>').join('');
-  const menu = isOwner ? '<button class="pill" onclick="openAi(\'' + (r.peer || '') + '\')">☰ Alat AI</button>' : '';
-  $('pane').innerHTML = '<div class="row"><h3>' + (isOwner ? 'Percakapan' : 'DM ke pemilik') + '</h3>' + menu + '</div>' + (isOwner ? '<div class="addr">' + esc(r.peer || '') + '</div>' : '') + '<div>' + (msgs || '<p class="dim">Belum ada pesan.</p>') + '</div><textarea id="dmText" rows="3" placeholder="Tulis pesan">' + esc(DRAFT) + '</textarea><button class="pri" onclick="dmSend(\'' + (r.peer || '') + '\')">Kirim</button><p class="dim">Pesan tersimpan di server tanpa enkripsi. Jangan kirim data rahasia.</p>';
+  const menu = isOwner ? '<span><button class="pill" onclick="ringkas(\'' + (r.peer || '') + '\')">Ringkas chat</button><button class="pill" onclick="openAi(\'' + (r.peer || '') + '\')">☰ Alat AI</button></span>' : '';
+  $('pane').innerHTML = '<div class="row"><h3>' + (isOwner ? 'Percakapan' : 'DM ke pemilik') + '</h3>' + menu + '</div>' + (isOwner ? '<div class="addr">' + esc(r.peer || '') + '</div>' : '') + '<div>' + (msgs || '<p class="dim">Belum ada pesan.</p>') + '</div><div id="rk"></div><textarea id="dmText" rows="3" placeholder="Tulis pesan">' + esc(DRAFT) + '</textarea><button class="pri" onclick="dmSend(\'' + (r.peer || '') + '\')">Kirim</button><p class="dim">Pesan tersimpan di server tanpa enkripsi. Jangan kirim data rahasia.</p>';
   DRAFT = '';
 }
 
@@ -328,62 +328,203 @@ function openAi(peer) {
   renderSheet();
 }
 
-function keepFields() {
-  if ($('fEmail')) AI.f.email = $('fEmail').value;
-  if ($('fLinks')) AI.f.links = $('fLinks').value;
-  if ($('fUrl')) AI.f.url = $('fUrl').value;
-}
-
 function paneAi() {
-  const L = AI.logs[AI.tool];
-  const F = {
-    aktivitas: '<input id="fEmail" placeholder="Email klien (kebocorannya dicek otomatis)" autocomplete="off" value="' + esc(AI.f.email) + '"><textarea id="fLinks" rows="2" placeholder="Tautan akun: Instagram, Facebook, TikTok, X">' + esc(AI.f.links) + '</textarea>',
-    gosip: '',
-    cryptanalysis: '<input id="fUrl" placeholder="URL file mentah atau halaman (https), boleh dikosongkan" autocomplete="off" value="' + esc(AI.f.url) + '">'
-  }[AI.tool];
-  const PH = { aktivitas: 'Catatan: apa yang klien lihat atau rasakan', gosip: 'Keterangan: jumlah orang dan kebutuhan klien', cryptanalysis: 'Tempel kode atau deskripsi sistem' }[AI.tool];
+  const t = AI.tool;
+  const thread = AI.peer ? '<label class="dim"><input type="checkbox" id="aiThread" checked style="width:auto;min-height:0"> Sertakan percakapan ini sebagai konteks</label>' : '';
+  let body = '', btns = '', ph = 'Catatan tambahan (opsional)';
+  if (t === 'aktivitas') {
+    body = '<p class="dim">Isi dari menu keamanan akun klien atau dari chat. Email dicek kebocorannya otomatis. Yang kosong dilewati.</p>' + formHtml('o') + '<textarea id="fBio" rows="2" placeholder="Bio atau profil publik yang terlihat (opsional, salin)"></textarea><div id="oRes"></div>';
+    btns = '<button onclick="ownerCheck()">Periksa</button><button class="pri" onclick="ownerCompose()">Susun balasan (AI)</button>';
+  } else if (t === 'gosip') {
+    body = '<input id="gN" inputmode="numeric" placeholder="Perkiraan jumlah anggota"><input id="gA" inputmode="numeric" placeholder="Persen anggota aktif bersamaan" value="30"><input id="gR" inputmode="numeric" placeholder="Pesan per menit yang masih nyaman dibaca" value="20"><div id="gOut"></div>';
+    btns = '<button onclick="gosipHitung()">Hitung</button><button class="pri" onclick="gosipDraft()">Draf balasan (AI)</button>';
+  } else {
+    body = '<input id="fUrl" placeholder="URL file mentah atau halaman (https), boleh dikosongkan" autocomplete="off">';
+    btns = '<button class="pri" onclick="cryptSend()">Analisa</button>';
+    ph = 'Tempel kode atau deskripsi sistem';
+  }
   $('pane').innerHTML =
     '<h3>Alat AI <span class="badge b-pre">hanya kamu</span></h3>' +
     '<p class="dim">Percakapan dengan AI ini hanya terlihat olehmu dan tidak disimpan di server.</p>' +
     '<div class="tabs">' + Object.keys(TOOLS).map(k => '<button class="' + (AI.tool === k ? 'pri' : '') + '" onclick="aiTool(\'' + k + '\')">' + TOOLS[k] + '</button>').join('') + '</div>' +
-    (AI.peer ? '<label class="dim"><input type="checkbox" id="aiThread" checked style="width:auto;min-height:0"> Sertakan percakapan ini sebagai konteks</label>' : '') +
-    F +
-    '<div id="aiLog">' + L.map((m, i) => '<div class="aiMsg ' + (m.role === 'user' ? 'u' : '') + '">' + esc(m.content).replace(/\n/g, '<br>') + (m.role === 'assistant' && AI.peer ? '<div><button onclick="useInDm(' + i + ')">Pakai di DM</button></div>' : '') + '</div>').join('') + '</div>' +
-    '<textarea id="aiIn" rows="3" placeholder="' + PH + '"></textarea><button class="pri" onclick="aiSend()">Kirim</button><button onclick="aiClear()">Bersihkan</button>' +
-    (AI.peer ? '<button onclick="paneDm(\'' + AI.peer + '\')">Kembali ke DM</button>' : '<button onclick="openSheet(\'owner\')">Pesanan</button><button onclick="paneDm(\'\')">Kotak masuk</button>');
+    thread + body +
+    '<textarea id="aiIn" rows="3" placeholder="' + ph + '"></textarea><p>' + btns + '<button onclick="aiClear()">Bersihkan</button></p><div id="aiLog"></div><p>' +
+    (AI.peer ? '<button onclick="paneDm(\'' + AI.peer + '\')">Kembali ke DM</button>' : '<button onclick="openSheet(\'owner\')">Pesanan</button><button onclick="paneDm(\'\')">Kotak masuk</button>') + '</p>';
+  renderLog();
 }
-function aiTool(k) { keepFields(); AI.tool = k; paneAi(); }
-function aiClear() { AI.logs[AI.tool] = []; paneAi(); }
+
+function renderLog() {
+  const L = AI.logs[AI.tool];
+  $('aiLog').innerHTML = L.map((m, i) => '<div class="aiMsg ' + (m.role === 'user' ? 'u' : '') + '">' + esc(m.content).replace(/\n/g, '<br>') + (m.role === 'assistant' && AI.peer ? '<div><button onclick="useInDm(' + i + ')">Pakai di DM</button></div>' : '') + '</div>').join('');
+}
+
+function aiTool(k) { AI.tool = k; paneAi(); }
+function aiClear() { AI.logs[AI.tool] = []; renderLog(); }
 function useInDm(i) { DRAFT = AI.logs[AI.tool][i].content; paneDm(AI.peer); }
 
-async function aiSend() {
+let CK = null, OK = null;
+const PLATS = [['ig', 'Instagram'], ['fb', 'Facebook'], ['tt', 'TikTok'], ['x', 'X (Twitter)']];
+const OPT = (v, l) => '<option value="' + v + '">' + l + '</option>';
+
+function formHtml(p) {
+  return '<input id="' + p + 'Email" placeholder="Email utama (untuk cek kebocoran)" autocomplete="off">' +
+    '<select id="' + p + 'Reuse">' + OPT('', 'Password dipakai di banyak akun?') + OPT('ya', 'Ya, sama di beberapa akun') + OPT('tidak', 'Tidak, berbeda tiap akun') + '</select>' +
+    PLATS.map(pl => '<details><summary>' + pl[1] + '</summary>' +
+      '<input id="' + p + pl[0] + 'U" placeholder="Nama pengguna atau tautan" autocomplete="off">' +
+      '<select id="' + p + pl[0] + 'T">' + OPT('', 'Verifikasi 2 langkah') + OPT('tidak', 'Mati') + OPT('sms', 'Lewat SMS') + OPT('app', 'Aplikasi autentikator') + OPT('kunci', 'Kunci keamanan') + '</select>' +
+      '<select id="' + p + pl[0] + 'E">' + OPT('', 'Email pemulihan') + OPT('sama', 'Sama dengan email login') + OPT('lain', 'Email lain') + OPT('tidak', 'Tidak ada') + '</select>' +
+      '<select id="' + p + pl[0] + 'N">' + OPT('', 'Nomor pemulihan') + OPT('ada', 'Ada') + OPT('tidak', 'Tidak ada') + '</select>' +
+      '<select id="' + p + pl[0] + 'S">' + OPT('', 'Kontak sama dengan akun lain?') + OPT('ya', 'Ya') + OPT('tidak', 'Tidak') + '</select>' +
+      '<input id="' + p + pl[0] + 'D" inputmode="numeric" placeholder="Perangkat yang sedang login (angka)">' +
+      '<input id="' + p + pl[0] + 'K" inputmode="numeric" placeholder="Login tidak dikenal dalam 24 jam (angka)">' +
+      '</details>').join('');
+}
+
+function readForm(p) {
+  const v = id => ($(id) ? $(id).value.trim() : '');
+  const n = id => { const x = parseInt(v(id), 10); return isNaN(x) ? null : x; };
+  return {
+    email: v(p + 'Email'),
+    reuse: v(p + 'Reuse'),
+    acc: PLATS.map(pl => ({ name: pl[1], user: v(p + pl[0] + 'U'), tfa: v(p + pl[0] + 'T'), recE: v(p + pl[0] + 'E'), recN: v(p + pl[0] + 'N'), shared: v(p + pl[0] + 'S'), dev: n(p + pl[0] + 'D'), unk: n(p + pl[0] + 'K') }))
+      .filter(a => a.user || a.tfa || a.recE || a.recN || a.shared || a.dev !== null || a.unk !== null)
+  };
+}
+
+function analyze(d, br) {
+  const F = [];
+  const add = (lv, t) => F.push({ lv, t });
+  d.acc.forEach(a => {
+    const nm = a.name + (a.user ? ' (' + a.user + ')' : '');
+    if (a.unk) add(3, nm + ': ada ' + a.unk + ' login tidak dikenal dalam 24 jam. Keluarkan semua sesi sekarang, ganti password, lalu cek verifikasi 2 langkah.');
+    if (a.unk && a.tfa === 'tidak') add(3, nm + ': ada login tidak dikenal dan verifikasi 2 langkah mati. Anggap akun sudah dimasuki orang lain.');
+    if (a.tfa === 'tidak') add(3, nm + ': verifikasi 2 langkah mati. Aktifkan lewat aplikasi autentikator.');
+    if (a.tfa === 'sms') add(2, nm + ': verifikasi 2 langkah hanya lewat SMS. Nomor bisa dialihkan penjahat, pindah ke aplikasi autentikator.');
+    if (a.recE === 'tidak' && a.recN === 'tidak') add(3, nm + ': tidak ada email atau nomor pemulihan. Kalau akun dibajak tidak ada jalan kembali.');
+    else if (a.recE === 'sama') add(2, nm + ': email pemulihan sama dengan email login. Kalau satu email jatuh, akun ikut jatuh.');
+    if (a.shared === 'ya') add(2, nm + ': memakai kontak yang sama dengan akun lain. Satu kebocoran bisa menjalar ke akun lain.');
+    if (a.dev !== null && a.dev > 3 && !a.unk) add(1, nm + ': ' + a.dev + ' perangkat masih login. Keluarkan yang tidak dipakai.');
+  });
+  const sh = d.acc.filter(a => a.shared === 'ya').map(a => a.name);
+  if (sh.length >= 2) add(2, 'Akun yang berbagi kontak: ' + sh.join(', ') + '. Amankan email atau nomor yang dipakai bersama lebih dulu, karena itu pintu ke semuanya.');
+  if (d.reuse === 'ya') add(3, 'Password yang sama dipakai di beberapa akun. Satu kebocoran membuka semuanya. Buat password berbeda tiap akun, mulai dari email dan akun yang paling penting.');
+  if (br && br.length) add(3, 'Email ' + d.email + ' muncul di ' + br.length + ' kebocoran (' + br.slice(0, 6).join(', ') + (br.length > 6 ? ', dan lainnya' : '') + '). Ganti password semua akun yang memakai email ini.');
+  F.sort((x, y) => y.lv - x.lv);
+  const score = Math.max(0, 100 - F.reduce((s, f) => s + (f.lv === 3 ? 20 : f.lv === 2 ? 10 : 4), 0));
+  return { F, score };
+}
+
+function resultHtml(res, note) {
+  const tag = res.score >= 80 ? ['ok', 'Cukup aman'] : res.score >= 50 ? ['dim', 'Perlu diperbaiki'] : ['bad', 'Rawan'];
+  const lv = ['', 'Rendah', 'Sedang', 'Tinggi'];
+  return '<p><b class="' + tag[0] + '">Skor ' + res.score + '/100 · ' + tag[1] + '</b></p>' +
+    (res.F.length ? res.F.map((f, i) => '<div class="item"><b>' + (i + 1) + '. ' + lv[f.lv] + '</b><br>' + esc(f.t) + '</div>').join('') : '<p class="dim">Tidak ada masalah dari data yang diisi. Ini bukan jaminan aman, hanya mencakup yang diisi.</p>') + (note || '');
+}
+
+function findingsText(res) {
+  return res.F.map((f, i) => (i + 1) + '. [' + ['', 'rendah', 'sedang', 'tinggi'][f.lv] + '] ' + f.t).join('\n');
+}
+
+async function runCheck(p, out) {
+  const d = readForm(p);
+  if (!d.acc.length && !d.email && !d.reuse) { $(out).innerHTML = '<span class="bad">Isi minimal satu akun atau email.</span>'; return null; }
+  let br = null, note = '';
+  if (d.email) {
+    const r = await K('breach_email', { email: d.email });
+    if (r.success) br = r.breaches.map(b => b.name);
+    else note = '<p class="dim">Cek email bocor gagal: ' + esc(r.error) + '</p>';
+  }
+  const x = { d, res: analyze(d, br) };
+  $(out).innerHTML = resultHtml(x.res, note);
+  return x;
+}
+
+async function ownerCheck() { const x = await runCheck('o', 'oRes'); if (x) OK = x; return x; }
+
+async function ownerCompose() {
+  const x = await ownerCheck();
+  if (!x) return;
+  const bio = $('fBio').value.trim();
+  const note = $('aiIn').value.trim();
+  $('aiIn').value = '';
+  const text = 'Temuan hasil pemeriksaan:\n' + (x.res.F.length ? findingsText(x.res) : 'Tidak ada temuan dari data yang diisi.') + '\nSkor: ' + x.res.score + '/100' + (bio ? '\n\nBio atau profil publik yang terlihat:\n' + bio : '') + (note ? '\n\nCatatan:\n' + note : '');
+  await aiCall(text, 'Susun balasan: skor ' + x.res.score + '/100, ' + x.res.F.length + ' temuan', {});
+}
+
+function gosipHitung() {
+  const N = parseInt($('gN').value, 10), A = parseFloat($('gA').value), R = parseFloat($('gR').value);
+  if (!(N > 0) || !(A > 0 && A <= 100) || !(R > 0)) { $('gOut').innerHTML = '<span class="bad">Isi jumlah anggota, persen aktif (1 sampai 100), dan pesan per menit yang nyaman dibaca.</span>'; return null; }
+  const aktif = N * A / 100;
+  const need = Math.ceil(aktif * 60 / R);
+  const jeda = Math.min(30, Math.max(5, need));
+  const beban = aktif * 60 / jeda;
+  const batas = Math.floor(R * 30 / 60 / (A / 100));
+  const lines = ['Anggota ' + N + ', aktif bersamaan ' + A + '% (' + aktif.toFixed(1) + ' orang), target baca ' + R + ' pesan per menit.', 'Jeda disarankan: ' + jeda + ' detik.', 'Beban pada jeda itu: ' + beban.toFixed(1) + ' pesan per menit.'];
+  if (need > 30) lines.push('Jeda 30 detik pun belum cukup untuk ' + N + ' anggota. Batasi anggota sampai ' + batas + ' orang, atau naikkan target baca.');
+  else lines.push('Batas anggota supaya jeda 30 detik masih cukup: ' + batas + ' orang.');
+  lines.push('Rumus: beban = anggota aktif × 60 ÷ jeda.');
+  const text = lines.join('\n');
+  $('gOut').innerHTML = '<div class="item" style="white-space:pre-wrap">' + esc(text) + '</div><p class="dim">Persen aktif dan target baca adalah asumsi, ubah sesuai klien.</p>';
+  return { text, jeda, batas };
+}
+
+async function gosipDraft() {
+  const x = gosipHitung();
+  if (!x) return;
+  const note = $('aiIn').value.trim();
+  $('aiIn').value = '';
+  await aiCall('Hasil hitungan:\n' + x.text + (note ? '\n\nCatatan:\n' + note : ''), 'Draf balasan: jeda ' + x.jeda + ' detik, batas ' + x.batas + ' anggota', {});
+}
+
+async function cryptSend() {
   const text = $('aiIn').value.trim();
-  keepFields();
-  const f = AI.f;
-  const hasFields = AI.tool === 'aktivitas' && (f.email.trim() || f.links.trim());
-  if (!text && !hasFields) return;
+  const url = $('fUrl').value.trim();
+  if (!text && !url) return;
+  $('aiIn').value = '';
+  await aiCall(text, text || ('Analisa: ' + url), { url });
+}
+
+async function aiCall(text, shown, fields) {
   const L = AI.logs[AI.tool];
   const history = L.slice(-10).map(m => ({ role: m.role, content: m.content }));
   const withThread = !!($('aiThread') && $('aiThread').checked);
-  L.push({ role: 'user', content: text || ('Email: ' + f.email + (f.links.trim() ? ' | Akun: ' + f.links : '')) });
-  paneAi();
-  $('aiLog').insertAdjacentHTML('beforeend', '<div class="aiMsg dim" id="aiWait">Menganalisa…</div>');
-  const r = await K('owner_ai', { tool: AI.tool, text, history, peer: AI.peer, withThread, fields: { email: f.email, links: f.links, url: f.url } });
+  L.push({ role: 'user', content: shown });
+  renderLog();
+  $('aiLog').insertAdjacentHTML('beforeend', '<div class="aiMsg dim">Menganalisa…</div>');
+  const r = await K('owner_ai', { tool: AI.tool, text, history, peer: AI.peer, withThread, fields: fields || {} });
   if (!r.success) {
     L.pop();
-    paneAi();
-    $('aiIn').value = text;
+    renderLog();
     $('aiLog').insertAdjacentHTML('beforeend', '<div class="aiMsg bad">' + esc(r.error) + '</div>');
     return;
   }
   L.push({ role: 'assistant', content: r.text });
-  paneAi();
+  renderLog();
 }
 
-const CLIENT_AI = '<div class="item"><b>Analisa dengan AI</b><p class="dim">Tempel catatan tentang akunmu, misalnya login atau perangkat yang tidak kamu kenal. Jangan tempel password. Teks dikirim ke AI untuk dianalisa dan tidak disimpan di server kami.</p><textarea id="caIn" rows="4" placeholder="Contoh: Instagram menampilkan login dari perangkat yang tidak saya kenal pada pukul 02.10"></textarea><button class="pri" onclick="clientAi()">Analisa</button><div id="caOut" class="item" style="white-space:pre-wrap"></div></div>';
+async function ringkas(peer) {
+  $('rk').innerHTML = '<div class="aiMsg dim">Merangkum…</div>';
+  const r = await K('owner_ai', { tool: 'ringkas', peer, withThread: true, text: '' });
+  $('rk').innerHTML = r.success ? '<div class="aiMsg">' + esc(r.text).replace(/\n/g, '<br>') + '</div>' : '<div class="aiMsg bad">' + esc(r.error) + '</div>';
+}
+
+const CLIENT_AI = '<div class="item"><b>Periksa akunmu sendiri</b><p class="dim">Buka menu keamanan di tiap akun, lihat jawabannya, lalu isi di sini. Isian akun hanya diproses di perangkatmu.</p>' + formHtml('c') + '<button class="pri" onclick="clientCheck()">Periksa</button><div id="ckOut"></div></div>' +
+  '<div class="item"><b>Tanya AI</b><p class="dim">Tulis catatan atau pertanyaan tentang akunmu. Jangan tulis password. Teks dikirim ke AI untuk dianalisa dan tidak disimpan di server kami.</p><label class="dim"><input type="checkbox" id="caUse" checked style="width:auto;min-height:0"> Sertakan hasil pemeriksaan di atas</label><textarea id="caIn" rows="3" placeholder="Pertanyaan atau catatan"></textarea><button class="pri" onclick="clientAi()">Kirim ke AI</button><div id="caOut" class="item" style="white-space:pre-wrap"></div></div>';
+
+async function clientCheck() {
+  const x = await runCheck('c', 'ckOut');
+  if (x) {
+    CK = x;
+    $('ckOut').insertAdjacentHTML('beforeend', '<p class="dim">Isian akunmu tidak dikirim ke mana pun. Email yang kamu isi dikirim ke layanan cek kebocoran dan tidak disimpan di server kami.</p>');
+  }
+}
+
 async function clientAi() {
+  let text = $('caIn').value.trim();
+  if ($('caUse').checked && CK) text = 'Hasil pemeriksaan:\n' + (CK.res.F.length ? findingsText(CK.res) : 'Tidak ada temuan dari data yang diisi.') + '\nSkor: ' + CK.res.score + '/100' + (text ? '\n\nCatatan klien:\n' + text : '');
+  if (!text.trim()) { $('caOut').textContent = 'Isi catatan atau jalankan pemeriksaan dulu.'; return; }
   $('caOut').textContent = 'Menganalisa…';
-  const r = await K('client_ai', { text: $('caIn').value });
+  const r = await K('client_ai', { text });
   $('caOut').textContent = r.success ? r.text : r.error;
 }
 
