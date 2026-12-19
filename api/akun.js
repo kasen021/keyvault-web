@@ -10,12 +10,14 @@ const BAD = 'Anchor Key atau Mean Data salah atau sudah kedaluwarsa.';
 const ownerAddr = () => (process.env.OWNER_SAI288 || '').toLowerCase();
 const nowSec = () => Math.floor(Date.now() / 1000);
 
-function identity(seed) {
-  const st = ratchetNew(seed, 0);
+function identity(born) {
+  const st = ratchetNew(ZERO, born);
   const a = addressCreate(st, ADDR_MSG, 1, 1);
   if (!a) return null;
   return { address: hex(a), anchorKey: hex(ratchetAnchorKey(st)), state: hex(ratchetSave(st)) };
 }
+
+const newBorn = () => BigInt(Date.now()) * 1000000n + BigInt(randomBytes(3).readUIntBE(0, 3) % 1000000);
 
 async function register(idn, created) {
   await redis.set('acct:' + idn.address, JSON.stringify({ anchorKey: idn.anchorKey, state: idn.state, created: created || Date.now() }));
@@ -45,11 +47,10 @@ export default async function handler(req, res) {
 
   if (act === 'create') {
     if (await limited(req, 'create', 5)) return fail(429, 'Terlalu banyak percobaan. Coba lagi nanti.');
-    let seed = null;
     let idn = null;
-    for (let t = 0; t < 20 && !idn; t++) {
-      const s = new Uint8Array(randomBytes(36));
-      if (shoelace(s) > 0n) { idn = identity(s); seed = s; }
+    for (let t = 0; t < 10 && !idn; t++) {
+      const c = identity(newBorn());
+      if (c && !(await redis.get('acct:' + c.address))) idn = c;
     }
     if (!idn) return fail(500, 'Gagal membuat alamat. Coba lagi.');
     await register(idn, 0);
