@@ -55,6 +55,44 @@ function publicServices() {
   return out;
 }
 
+const STYLE = 'Jawab dalam bahasa Indonesia, langsung, tanpa puisi, tanpa analogi, tanpa tawaran, tanpa pertanyaan balik. SAI-288 adalah algoritma Ratchet, bukan hash.';
+const PROMPTS = {
+  aktivitas: STYLE + ' Kamu asisten keamanan akun untuk layanan Aktivitas Baru. Input berupa catatan, data login, daftar perangkat, atau percakapan dengan klien. Keluarkan: 1) Ringkasan temuan. 2) Tingkat risiko rendah, sedang, atau tinggi beserta alasannya. 3) Langkah pengamanan berurutan. 4) Draf balasan singkat untuk klien. Jangan mengarang temuan. Jika data kurang, sebut data apa yang dibutuhkan. Jangan menyarankan masuk ke akun orang lain.',
+  gosip: STYLE + ' Kamu asisten untuk layanan Gosip, yaitu grup chat privat dengan batas anggota dan jeda kirim 5 sampai 30 detik. Status layanan masih pre-order, jangan menjanjikan fitur yang belum ada. Keluarkan: 1) Saran pengaturan grup. 2) Risiko privasi yang tersisa. 3) Draf balasan singkat untuk klien.',
+  cryptanalysis: STYLE + ' Kamu analis kriptografi dan keamanan. Format: 1) Deskripsi singkat. 2) Rating Keamanan X/10 dengan alasan. 3) Diagnosa kriptografi dan semua jenis kriptografi yang dipakai. 4) Bug atau kelemahan kode jika sumber kode tersedia. 5) Saran keamanan. Hanya baca dan analisa, jangan menulis ulang kode.',
+  client: STYLE + ' Kamu asisten Aktivitas Baru untuk klien. Klien menempelkan data aktivitas akunnya sendiri. Analisa dan beri langkah pengamanan berurutan, singkat. Jangan meminta password. Jangan menyarankan masuk ke akun orang lain. Jika data kurang, sebut data apa yang dibutuhkan.'
+};
+
+async function groq(system, messages) {
+  const key = process.env.GROQ_API_KEY;
+  if (!key) return { error: 'GROQ_API_KEY belum diatur.' };
+  const models = [process.env.GROQ_MODEL, 'qwen/qwen3.8-27b', 'llama-3.3-70b-versatile'].filter(Boolean);
+  let last = 'AI tidak merespons.';
+  for (const model of models) {
+    const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
+      body: JSON.stringify({ model, max_tokens: 1200, messages: [{ role: 'system', content: system }].concat(messages) })
+    }).catch(() => null);
+    if (!r) { last = 'Gagal menghubungi layanan AI.'; continue; }
+    if (!r.ok) {
+      const t = await r.text().catch(() => '');
+      last = 'AI error ' + r.status + ': ' + t.substring(0, 160);
+      continue;
+    }
+    const j = await r.json();
+    const c = (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '';
+    const text = c.replace(/<think>[\s\S]*?<\/think>/g, '').replace(/^#{1,6}\s*/gm, '').replace(/\*\*/g, '').trim();
+    if (text) return { text };
+    last = 'AI mengembalikan jawaban kosong.';
+  }
+  return { error: last };
+}
+
+const cleanHist = h => (Array.isArray(h) ? h : []).slice(-10)
+  .filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
+  .map(m => ({ role: m.role, content: m.content.substring(0, 6000) }));
+
 async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   const body = req.body || {};
@@ -178,6 +216,19 @@ async function handler(req, res) {
     return ok({ breaches: j.map(b => ({ name: b.Name, date: b.BreachDate, data: b.DataClasses })) });
   }
 
+  if (act === 'client_ai') {
+    if (!(await entitled(me, 'aktivitas'))) return fail(403, 'Layanan Aktivitas Baru belum aktif.');
+    const rk = 'cairl:' + me + ':' + new Date().toISOString().substring(0, 10);
+    const n = await redis.incr(rk);
+    if (n === 1) await redis.expire(rk, 90000);
+    if (n > 15) return fail(429, 'Batas analisa harian tercapai.');
+    const text = String(body.text || '').substring(0, 6000);
+    if (!text.trim()) return fail(400, 'Isi data yang ingin dianalisa.');
+    const out = await groq(PROMPTS.client, [{ role: 'user', content: text }]);
+    if (out.error) return fail(502, out.error);
+    return ok({ text: out.text });
+  }
+
   if (!owner) return fail(403, 'Hanya owner.');
 
   if (act === 'owner_orders') {
@@ -211,31 +262,31 @@ async function handler(req, res) {
   }
 
   if (act === 'owner_ai') {
-    const key = process.env.GROQ_API_KEY;
-    if (!key) return fail(500, 'GROQ_API_KEY belum diatur.');
-    let ctx = String(body.text || '').substring(0, 30000);
-    if (body.url) {
+    const tool = body.tool === 'aktivitas' || body.tool === 'gosip' ? body.tool : 'cryptanalysis';
+    const text = String(body.text || '').substring(0, 20000);
+    if (!text.trim()) return fail(400, 'Isi pesan.');
+    let ctx = '';
+    if (tool === 'cryptanalysis' && body.url) {
       const u = String(body.url).trim();
-      if (!/^https:\/\//.test(u)) return fail(400, 'URL harus https.');
-      const r = await fetch(u).catch(() => null);
-      if (!r || !r.ok) return fail(400, 'URL tidak bisa dibaca.');
-      ctx = (await r.text()).substring(0, 40000) + '\n' + ctx;
+      if (u) {
+        if (!/^https:\/\//.test(u)) return fail(400, 'URL harus https.');
+        const r = await fetch(u).catch(() => null);
+        if (!r || !r.ok) return fail(400, 'URL tidak bisa dibaca.');
+        ctx += 'Isi URL:\n' + (await r.text()).substring(0, 40000) + '\n\n';
+      }
     }
-    if (!ctx.trim()) return fail(400, 'Isi teks atau URL.');
-    const sys = 'Kamu analis kriptografi dan keamanan. Jawab dalam bahasa Indonesia, langsung, tanpa puisi, tanpa analogi, tanpa tawaran, tanpa pertanyaan balik. SAI-288 adalah algoritma Ratchet, bukan hash. Format: 1) Deskripsi singkat. 2) Rating Keamanan X/10 dengan alasan. 3) Diagnosa kriptografi dan semua jenis kriptografi yang dipakai. 4) Bug atau kelemahan kode jika sumber kode tersedia. 5) Saran keamanan. Hanya baca dan analisa, jangan menulis ulang kode.';
-    const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
-      body: JSON.stringify({ model: process.env.GROQ_MODEL || 'qwen/qwen3.8-27b', max_tokens: 2048, messages: [{ role: 'system', content: sys }, { role: 'user', content: ctx }] })
-    }).catch(() => null);
-    if (!r || !r.ok) return fail(502, 'AI tidak merespons.');
-    const j = await r.json();
-    const text = ((j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '')
-      .replace(/<think>[\s\S]*?<\/think>/g, '').replace(/#{1,6}\s*/g, '').replace(/\*\*/g, '').trim();
-    return ok({ text });
+    if (body.withThread && ADDR.test(String(body.peer || ''))) {
+      const t = await jget(pairKey(me, body.peer), []);
+      ctx += 'Percakapan dengan klien:\n' + t.slice(-20).map(m => (m.from === me ? 'Saya: ' : 'Klien: ') + m.text).join('\n') + '\n\n';
+    }
+    const out = await groq(PROMPTS[tool], cleanHist(body.history).concat([{ role: 'user', content: ctx + text }]));
+    if (out.error) return fail(502, out.error);
+    return ok({ text: out.text });
   }
 
   return fail(400, 'Aksi tidak dikenal.');
 }
 
 export default withAuth(handler, ['status']);
+
+export const config = { maxDuration: 30 };

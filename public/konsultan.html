@@ -55,12 +55,15 @@ input,textarea{font:inherit;color:var(--ink);background:#fff;border:1px solid va
 .lock{background:rgba(11,37,64,.08);border-radius:10px;padding:8px 10px;font-weight:600}
 details{margin:10px 0}
 summary{cursor:pointer;font-weight:600;padding:8px 0}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.aiMsg{padding:8px 12px;border-radius:14px;margin:6px 0;background:#fff;border:1px solid var(--line);word-break:break-word}
+.aiMsg.u{background:#e7eaff;margin-left:12%}
 @media (prefers-reduced-motion:reduce){.neb,.stars{animation:none}}
 </style>
 </head>
 <body>
 <div class="sky"><div class="stars"></div><div class="neb n1"></div><div class="neb n2"></div><div class="neb n3"></div></div>
-<header class="top"><div><button id="dmBtn" class="pill" onclick="openSheet('dm')">✉ DM</button><button id="aiBtn" class="pill" hidden onclick="openSheet('owner')">✦ AI</button></div><div id="clock" class="clock"></div></header>
+<header class="top"><div><button id="dmBtn" class="pill" onclick="openSheet('dm')">✉ DM</button><button id="aiBtn" class="pill" hidden onclick="openAi('')">✦ AI</button></div><div id="clock" class="clock"></div></header>
 <main>
 <h1>Crypto Consultant</h1>
 <p class="sub">Pilih layanan, bayar dengan Bitcoin, lalu langsung ngobrol dengan saya.</p>
@@ -204,6 +207,7 @@ async function renderSheet() {
   if (tab === 'dm') return paneDm('');
   if (tab === 'profil') return paneProfil();
   if (tab === 'owner') return paneOwner();
+  if (tab === 'ai') return paneAi();
 }
 
 function copyText(t) {
@@ -239,7 +243,7 @@ async function panePesanan() {
     h += '<h3>Alat Aktivitas Baru (aktif 24 jam)</h3><p class="dim">Riwayat login dan status verifikasi 2 langkah hanya bisa dilihat pemilik akun di aplikasinya, jadi situs ini tidak membacanya dari link. Yang bisa dicek di sini:</p>' +
       '<div class="item"><b>Cek password bocor</b><p class="dim">Password tidak dikirim ke server kami. Hanya 5 karakter pertama sidik SHA-1 yang dikirim ke layanan pengecekan, dan kolom dikosongkan setelah dicek.</p><input id="pw" type="password" autocomplete="off" placeholder="Password"><button onclick="pwned()">Cek</button><p id="pwr"></p></div>' +
       '<div class="item"><b>Cek email bocor</b><input id="em" type="email" placeholder="Email"><button onclick="emailCheck()">Cek</button><p id="emr"></p></div>' +
-      '<div class="item"><b>Langkah di akun sosmu</b><p>Buka pengaturan Keamanan di Instagram, Facebook, TikTok, dan X. Lihat daftar perangkat atau sesi login, keluarkan yang tidak kamu kenal, aktifkan verifikasi 2 langkah, dan pastikan email atau nomor pemulihan milikmu sendiri. Kirim hasil lihatnya lewat DM, saya bantu langkah berikutnya.</p></div>';
+      '<div class="item"><b>Langkah di akun sosmu</b><p>Buka pengaturan Keamanan di Instagram, Facebook, TikTok, dan X. Lihat daftar perangkat atau sesi login, keluarkan yang tidak kamu kenal, aktifkan verifikasi 2 langkah, dan pastikan email atau nomor pemulihan milikmu sendiri. Kirim hasil lihatnya lewat DM, saya bantu langkah berikutnya.</p></div>' + CLIENT_AI;
   }
   $('pane').innerHTML = h;
 }
@@ -277,7 +281,9 @@ async function paneDm(peer) {
   }
   const r = await K('dm_thread', { peer });
   const msgs = (r.messages || []).map(m => '<div class="msg ' + (m.from === ST.me.address ? 'me' : '') + '">' + esc(m.text) + '</div>').join('');
-  $('pane').innerHTML = '<h3>' + (isOwner ? 'Percakapan' : 'DM ke pemilik') + '</h3>' + (isOwner ? '<div class="addr">' + esc(r.peer || '') + '</div>' : '') + '<div>' + (msgs || '<p class="dim">Belum ada pesan.</p>') + '</div><textarea id="dmText" rows="2" placeholder="Tulis pesan"></textarea><button class="pri" onclick="dmSend(\'' + (r.peer || '') + '\')">Kirim</button><p class="dim">Pesan tersimpan di server tanpa enkripsi. Jangan kirim data rahasia.</p>';
+  const menu = isOwner ? '<button class="pill" onclick="openAi(\'' + (r.peer || '') + '\')">☰ Alat AI</button>' : '';
+  $('pane').innerHTML = '<div class="row"><h3>' + (isOwner ? 'Percakapan' : 'DM ke pemilik') + '</h3>' + menu + '</div>' + (isOwner ? '<div class="addr">' + esc(r.peer || '') + '</div>' : '') + '<div>' + (msgs || '<p class="dim">Belum ada pesan.</p>') + '</div><textarea id="dmText" rows="3" placeholder="Tulis pesan">' + esc(DRAFT) + '</textarea><button class="pri" onclick="dmSend(\'' + (r.peer || '') + '\')">Kirim</button><p class="dim">Pesan tersimpan di server tanpa enkripsi. Jangan kirim data rahasia.</p>';
+  DRAFT = '';
 }
 
 async function dmSend(peer) {
@@ -305,15 +311,66 @@ async function loadMean() {
 async function logout() { await api('akun', { action: 'logout' }); await loadStatus(); closeSheet(); }
 
 async function paneOwner() {
-  $('pane').innerHTML = '<h3>AI Cryptanalysis</h3><input id="aiUrl" placeholder="URL file mentah atau halaman (https)"><textarea id="aiText" rows="4" placeholder="Atau tempel kode, deskripsi sistem"></textarea><button class="pri" onclick="runAi()">Analisa</button><div id="aiOut" class="item" style="white-space:pre-wrap"></div><p><button onclick="paneDm(\'\')">Kotak masuk DM</button></p><div id="ordList"><p class="dim">Memuat pesanan…</p></div>';
+  $('pane').innerHTML = '<p><button class="pri" onclick="openAi(\'\')">✦ Alat AI</button><button onclick="paneDm(\'\')">Kotak masuk DM</button></p><div id="ordList"><p class="dim">Memuat pesanan…</p></div>';
   const r = await K('owner_orders');
   $('ordList').innerHTML = '<h3>Pesanan masuk</h3>' + ((r.orders || []).map(o => '<div class="item"><b>' + esc(o.name) + '</b> · ' + rp(o.price) + ' · <span class="' + (o.status === 'lunas' ? 'ok' : 'dim') + '">' + esc(o.status) + '</span><div class="addr">' + esc(o.buyer) + '</div><textarea id="res-' + o.id + '" rows="2" placeholder="Hasil untuk pembeli (terkunci sampai lunas)">' + esc(o.result) + '</textarea><button onclick="deliver(\'' + o.id + '\')">Simpan hasil</button><button onclick="paneDm(\'' + o.buyer + '\')">DM</button></div>').join('') || '<p class="dim">Belum ada pesanan.</p>');
 }
 async function deliver(id) { const r = await K('owner_deliver', { id, result: $('res-' + id).value }); alert(r.success ? 'Tersimpan.' : r.error); }
-async function runAi() {
-  $('aiOut').textContent = 'Menganalisa…';
-  const r = await K('owner_ai', { url: $('aiUrl').value, text: $('aiText').value });
-  $('aiOut').textContent = r.success ? r.text : r.error;
+
+const TOOLS = { aktivitas: 'Aktivitas Baru', gosip: 'Gosip', cryptanalysis: 'Cryptanalysis' };
+const AI = { tool: 'aktivitas', peer: '', logs: { aktivitas: [], gosip: [], cryptanalysis: [] } };
+let DRAFT = '';
+
+function openAi(peer) {
+  AI.peer = peer || '';
+  tab = 'ai';
+  $('sheet').hidden = false;
+  renderSheet();
+}
+
+function paneAi() {
+  const L = AI.logs[AI.tool];
+  $('pane').innerHTML =
+    '<h3>Alat AI <span class="badge b-pre">hanya kamu</span></h3>' +
+    '<p class="dim">Percakapan dengan AI ini tidak terlihat oleh lawan bicara dan tidak disimpan di server. Teks diproses layanan AI pihak ketiga.</p>' +
+    '<div class="tabs">' + Object.keys(TOOLS).map(k => '<button class="' + (AI.tool === k ? 'pri' : '') + '" onclick="aiTool(\'' + k + '\')">' + TOOLS[k] + '</button>').join('') + '</div>' +
+    (AI.peer ? '<label class="dim"><input type="checkbox" id="aiThread" checked style="width:auto;min-height:0"> Sertakan percakapan ini sebagai konteks</label>' : '') +
+    (AI.tool === 'cryptanalysis' ? '<input id="aiUrl" placeholder="URL file mentah atau halaman (https), opsional">' : '') +
+    '<div id="aiLog">' + L.map((m, i) => '<div class="aiMsg ' + (m.role === 'user' ? 'u' : '') + '">' + esc(m.content).replace(/\n/g, '<br>') + (m.role === 'assistant' && AI.peer ? '<div><button onclick="useInDm(' + i + ')">Pakai di DM</button></div>' : '') + '</div>').join('') + '</div>' +
+    '<textarea id="aiIn" rows="3" placeholder="Tulis pertanyaan atau tempel data"></textarea><button class="pri" onclick="aiSend()">Kirim</button><button onclick="aiClear()">Bersihkan</button>' +
+    (AI.peer ? '<button onclick="paneDm(\'' + AI.peer + '\')">Kembali ke DM</button>' : '<button onclick="openSheet(\'owner\')">Pesanan</button><button onclick="paneDm(\'\')">Kotak masuk</button>');
+}
+function aiTool(k) { AI.tool = k; paneAi(); }
+function aiClear() { AI.logs[AI.tool] = []; paneAi(); }
+function useInDm(i) { DRAFT = AI.logs[AI.tool][i].content; paneDm(AI.peer); }
+
+async function aiSend() {
+  const text = $('aiIn').value.trim();
+  if (!text) return;
+  const L = AI.logs[AI.tool];
+  const history = L.slice(-10).map(m => ({ role: m.role, content: m.content }));
+  const withThread = !!($('aiThread') && $('aiThread').checked);
+  const url = $('aiUrl') ? $('aiUrl').value : '';
+  L.push({ role: 'user', content: text });
+  paneAi();
+  $('aiLog').insertAdjacentHTML('beforeend', '<div class="aiMsg dim" id="aiWait">Menganalisa…</div>');
+  const r = await K('owner_ai', { tool: AI.tool, text, history, peer: AI.peer, withThread, url });
+  if (!r.success) {
+    L.pop();
+    paneAi();
+    $('aiIn').value = text;
+    $('aiLog').insertAdjacentHTML('beforeend', '<div class="aiMsg bad">' + esc(r.error) + '</div>');
+    return;
+  }
+  L.push({ role: 'assistant', content: r.text });
+  paneAi();
+}
+
+const CLIENT_AI = '<div class="item"><b>Analisa dengan AI</b><p class="dim">Tempel daftar perangkat atau sesi login, platform yang kamu pakai, dan hal yang mencurigakan. Jangan tempel password. Teks diproses layanan AI pihak ketiga dan tidak disimpan di server kami.</p><textarea id="caIn" rows="4" placeholder="Contoh: Instagram menampilkan login dari perangkat yang tidak saya kenal pada pukul 02.10"></textarea><button class="pri" onclick="clientAi()">Analisa</button><div id="caOut" class="item" style="white-space:pre-wrap"></div></div>';
+async function clientAi() {
+  $('caOut').textContent = 'Menganalisa…';
+  const r = await K('client_ai', { text: $('caIn').value });
+  $('caOut').textContent = r.success ? r.text : r.error;
 }
 
 loadStatus();
