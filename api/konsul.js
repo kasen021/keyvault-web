@@ -404,6 +404,115 @@ async function emailReport(email, ctx) {
   return { email, count: items.length, verdict, verdictLv: top, items, advice, notes, domain, text: lines.join('\n') };
 }
 
+const PLAT = [['instagram.com', 'Instagram'], ['facebook.com', 'Facebook'], ['fb.com', 'Facebook'], ['tiktok.com', 'TikTok'], ['twitter.com', 'X'], ['x.com', 'X']];
+
+const decode = s => String(s || '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#x([0-9a-f]+);/gi, (m, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (m, d) => String.fromCodePoint(parseInt(d, 10)));
+
+function metaOf(html, prop) {
+  const tags = html.match(/<meta[^>]*>/gi) || [];
+  for (const t of tags) {
+    const low = t.toLowerCase();
+    if (low.includes('"' + prop + '"') || low.includes("'" + prop + "'")) {
+      const m = /content=(["'])([\s\S]*?)\1/i.exec(t);
+      if (m) return m[2];
+    }
+  }
+  return '';
+}
+
+async function readProfile(raw) {
+  let u;
+  try { u = new URL(/^https?:\/\//i.test(raw) ? raw : 'https://' + raw); } catch (e) { return { link: raw, error: 'Tautan tidak valid.' }; }
+  if (blockedHost(u.hostname)) return { link: raw, error: 'Alamat itu tidak boleh dibaca.' };
+  const host = u.hostname.replace(/^(www|m|mobile)\./, '');
+  const pl = PLAT.find(p => host === p[0] || host.endsWith('.' + p[0]));
+  if (!pl) return { link: raw, error: 'Platform tidak dikenali. Pakai tautan Instagram, Facebook, TikTok, atau X.' };
+  const seg = u.pathname.split('/').filter(Boolean);
+  let user = (seg[0] || '').replace(/^@/, '');
+  if (pl[1] === 'Facebook' && seg[0] === 'profile.php') user = u.searchParams.get('id') || '';
+  if (!user) return { link: raw, platform: pl[1], error: 'Nama pengguna tidak ada di tautan.' };
+  const r = await fetch(u.href, { redirect: 'follow', signal: AbortSignal.timeout(8000), headers: { 'user-agent': 'Mozilla/5.0 (compatible; crypto-consultant)', 'accept-language': 'id,en;q=0.8' } }).catch(() => null);
+  if (!r) return { link: raw, platform: pl[1], user, error: 'Halaman tidak bisa dijangkau.' };
+  const html = (await r.text().catch(() => '')).substring(0, 200000);
+  const title = decode(metaOf(html, 'og:title') || (/<title>([\s\S]*?)<\/title>/i.exec(html) || [])[1] || '');
+  const desc = decode(metaOf(html, 'og:description') || metaOf(html, 'description'));
+  let bio = '';
+  let priv = null;
+  let bioLink = '';
+  if (pl[1] === 'TikTok') {
+    const sg = /"signature":"((?:[^"\\]|\\.)*)"/.exec(html);
+    if (sg) { try { bio = JSON.parse('"' + sg[1] + '"'); } catch (e) { bio = sg[1]; } }
+    const pv = /"privateAccount":(true|false)/.exec(html);
+    if (pv) priv = pv[1] === 'true';
+    const bl = /"bioLink":\{"link":"([^"]+)"/.exec(html);
+    if (bl) bioLink = bl[1];
+  }
+  const walled = !desc || /log\s?in|masuk/i.test(desc);
+  const readable = !!bio.trim() || priv !== null || !walled;
+  if (!readable) return { link: raw, platform: pl[1], user, readable: false };
+  const shown = (bio || desc || title).trim();
+  const pool = shown + ' ' + title + ' ' + bioLink;
+  const emails = Array.from(new Set(pool.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g) || []));
+  const phones = Array.from(new Set(pool.match(/(?:\+62|62|0)8\d[\d\s().-]{6,12}\d/g) || [])).map(x => x.trim());
+  const urls = Array.from(new Set((pool.match(/https?:\/\/[^\s"<>]+/g) || []).concat(bioLink ? [bioLink] : [])));
+  const own = pl[0];
+  const otherLinks = urls.filter(x => { try { return !new URL(x).hostname.includes(own); } catch (e) { return false; } });
+  return { link: raw, platform: pl[1], user, readable: true, bio: shown.substring(0, 300), emails, phones, otherLinks, priv };
+}
+
+async function profileReport(links) {
+  const profiles = [];
+  for (const l of links) profiles.push(await readProfile(l));
+  const F = [];
+  const add = (lv, t) => F.push({ lv, t });
+  profiles.forEach(p => {
+    const nm = (p.platform || 'Tautan') + (p.user ? ' (' + p.user + ')' : '');
+    if (p.error) { add(0, nm + ': ' + p.error); return; }
+    if (!p.readable) { add(0, nm + ': isi profil tidak bisa dibaca dari luar (platform meminta login atau memblokir).'); return; }
+    if (p.emails.length || p.phones.length) add(2, nm + ': ' + [].concat(p.emails, p.phones).join(', ') + ' terlihat di profil publik. Penjahat bisa memakainya untuk phishing atau menebak pemulihan akun.');
+    if (p.otherLinks.length) add(1, nm + ': profil menautkan akun atau situs lain: ' + p.otherLinks.slice(0, 4).join(', ') + '.');
+    if (p.priv === true) add(0, nm + ': akun diatur pribadi.');
+    if (p.priv === false) add(1, nm + ': akun publik, siapa pun bisa melihat isinya.');
+  });
+  const users = profiles.filter(p => p.user && !p.error).map(p => p.user.toLowerCase());
+  const dup = users.filter((u, i) => users.indexOf(u) !== i);
+  if (dup.length) add(1, 'Nama pengguna yang sama (' + dup[0] + ') dipakai di lebih dari satu platform. Akun-akun itu mudah dilacak satu sama lain.');
+  add(0, 'Tidak bisa diperiksa dari tautan: status verifikasi 2 langkah, email dan nomor pemulihan, dan riwayat login. Hanya pemilik akun yang melihatnya di menu keamanan aplikasinya.');
+  const lines = ['Hasil membaca profil publik:'];
+  profiles.forEach(p => lines.push('- ' + (p.platform || 'Tautan') + (p.user ? ' (' + p.user + ')' : '') + ': ' + (p.error || (p.readable ? 'terbaca. ' + (p.bio ? 'Isi: ' + p.bio : 'Tidak ada teks bio.') : 'tidak terbaca dari luar'))));
+  lines.push('Temuan:\n' + listF(F.filter(f => f.lv > 0)));
+  F.filter(f => f.lv === 0).forEach(f => lines.push('Info: ' + f.t));
+  return { profiles: profiles.map(p => ({ platform: p.platform || '', user: p.user || '', readable: !!p.readable, error: p.error || '', bio: p.bio || '' })), findings: sortF(F), text: lines.join('\n') };
+}
+
+async function phoneReport(raw, changed) {
+  const key = process.env.HIBP_KEY;
+  if (!key) return { error: 'Cek nomor telepon butuh kunci Have I Been Pwned (berbayar) dan belum dipasang. Cek email tetap berjalan tanpa kunci.' };
+  let d = raw.replace(/[^\d+]/g, '');
+  if (d.startsWith('00')) d = '+' + d.substring(2);
+  else if (d.startsWith('0')) d = '+62' + d.substring(1);
+  if (!d.startsWith('+')) d = '+' + d;
+  const call = acct => fetch('https://haveibeenpwned.com/api/v3/breachedaccount/' + encodeURIComponent(acct) + '?truncateResponse=false', { headers: { 'hibp-api-key': key, 'user-agent': 'crypto-consultant' } }).catch(() => null);
+  let r = await call(d);
+  if (r && r.status === 400) r = await call(d.substring(1));
+  if (!r) return { error: 'Layanan pengecekan tidak bisa dihubungi.' };
+  let list = [];
+  if (r.status !== 404) {
+    if (!r.ok) return { error: 'Layanan pengecekan menolak permintaan (' + r.status + ').' };
+    list = await r.json();
+  }
+  const items = list.map(b => judgeBreach({ name: b.Name, date: b.BreachDate || '', pw: 'unknown', data: b.DataClasses || [], records: b.PwnCount || 0 }, changed)).sort((x, y) => y.lv - x.lv);
+  const top = items.reduce((m, x) => Math.max(m, x.lv), 0);
+  const verdict = !items.length ? 'Tidak ada kebocoran yang diketahui untuk nomor ini. Ini bukan jaminan aman.' : top >= 2 ? 'SEBAGIAN. Nomor dan data pribadi yang bocor bisa dipakai untuk menyamar atau menipu.' : 'KECIL. Data yang bocor sulit dipakai.';
+  const advice = items.length
+    ? ['Waspada telepon, SMS, dan pesan yang menyebut data pribadimu. Jangan pernah membagikan kode verifikasi.', 'Pakai verifikasi 2 langkah lewat aplikasi autentikator, bukan SMS, di akun penting.', 'Hubungi operator untuk mengunci nomor dari pengalihan SIM.']
+    : ['Tidak ada tindakan mendesak. Tetap waspada pada pesan yang meminta kode verifikasi.'];
+  const lines = ['Nomor: ' + d, 'Jumlah kebocoran: ' + items.length, 'Bisa dipakai lagi: ' + verdict];
+  items.forEach(x => lines.push('- ' + x.name + (x.date ? ' (' + x.date + ')' : '') + ': data: ' + (x.data.join(', ') || '-') + '; ' + x.reuse));
+  lines.push('Saran: ' + advice.join(' | '));
+  return { email: d, count: items.length, verdict, verdictLv: top, items, advice, notes: [], domain: null, text: lines.join('\n') };
+}
+
 async function openGosipOrder(me) {
   const ids = await jget('konsul:orders:' + me, []);
   for (const id of ids) {
@@ -534,11 +643,25 @@ async function handler(req, res) {
 
   if (act === 'email_report') {
     if (!owner && !(await entitled(me, 'aktivitas'))) return fail(403, 'Layanan Aktivitas Baru belum aktif.');
-    const email = String(body.email || '').trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(400, 'Email tidak valid.');
-    const rep = await emailReport(email, { changed: String(body.changed || ''), name: String(body.name || '').trim().substring(0, 80), phone: String(body.phone || '').trim().substring(0, 24) });
+    const raw = String(body.email || '').trim();
+    const changed = String(body.changed || '');
+    if (!raw.includes('@') && /^\+?[0-9][0-9\s().-]{6,18}$/.test(raw)) {
+      const rp = await phoneReport(raw, changed);
+      if (rp.error) return fail(502, rp.error);
+      return ok(rp);
+    }
+    const email = raw.toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(400, 'Isi email atau nomor telepon yang valid.');
+    const rep = await emailReport(email, { changed });
     if (rep.error) return fail(502, rep.error);
     return ok(rep);
+  }
+
+  if (act === 'profile_report') {
+    if (!owner && !(await entitled(me, 'aktivitas'))) return fail(403, 'Layanan Aktivitas Baru belum aktif.');
+    const links = String(body.links || '').split(/[\s,;]+/).filter(Boolean).slice(0, 4);
+    if (!links.length) return fail(400, 'Tempel minimal satu tautan profil.');
+    return ok(await profileReport(links));
   }
 
   if (act === 'group_create') {

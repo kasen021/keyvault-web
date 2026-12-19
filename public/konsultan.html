@@ -330,7 +330,7 @@ function paneAi() {
   const thread = AI.peer ? '<label class="dim"><input type="checkbox" id="aiThread" checked style="width:auto;min-height:0"> Sertakan percakapan ini sebagai konteks</label>' : '';
   let body = '', btns = '', ph = 'Catatan tambahan (opsional)';
   if (t === 'aktivitas') {
-    body = emailBlock('o') + '<p class="dim">Pemeriksaan akun sosial: isi dari menu keamanan akun klien atau dari chat. Yang kosong dilewati.</p>' + formHtml('o') + '<textarea id="fBio" rows="2" placeholder="Bio atau profil publik yang terlihat (opsional, salin)"></textarea><div id="oRes"></div>';
+    body = emailBlock('o') + profileBlock('o') + '<details><summary>Isi manual jika tautan tidak terbaca</summary><p class="dim">Isi dari menu keamanan akun. Yang kosong dilewati.</p>' + formHtml('o') + '</details>' + '<textarea id="fBio" rows="2" placeholder="Bio atau profil publik yang terlihat (opsional, salin)"></textarea><div id="oRes"></div>';
     btns = '<button onclick="ownerCheck()">Periksa</button><button class="pri" onclick="ownerCompose()">Susun balasan (AI)</button>';
   } else if (t === 'gosip') {
     body = '<input id="gN" inputmode="numeric" placeholder="Perkiraan jumlah anggota"><input id="gA" inputmode="numeric" placeholder="Persen anggota aktif bersamaan" value="30"><input id="gR" inputmode="numeric" placeholder="Pesan per menit yang masih nyaman dibaca" value="20"><div id="gOut"></div>';
@@ -525,7 +525,36 @@ const ER = {};
 let GM = { after: 0 };
 
 function emailBlock(p) {
-  return '<div class="item"><b>Analisa email</b><p class="dim">Cek kebocoran, apakah datanya masih bisa dipakai penyerang, dan rating keamanan email domainnya. Passwordmu tidak perlu diketahui.</p><input id="' + p + 'xEmail" placeholder="Alamat email" autocomplete="off"><select id="' + p + 'xChg"><option value="">Sudah ganti password setelah kebocoran?</option><option value="ya">Ya, sudah diganti</option><option value="tidak">Belum diganti</option></select><input id="' + p + 'xName" placeholder="Nama lengkap (opsional)" autocomplete="off"><input id="' + p + 'xPhone" inputmode="tel" placeholder="Nomor telepon (opsional)" autocomplete="off"><button class="pri" onclick="emailRun(\'' + p + '\')">Analisa email</button><div id="' + p + 'xOut"></div></div>';
+  return '<div class="item"><b>Analisa email atau nomor telepon</b><p class="dim">Cek kebocoran, apakah datanya masih bisa dipakai penyerang, dan rating keamanan email domainnya. Passwordmu tidak perlu diketahui. Nomor telepon butuh kunci Have I Been Pwned yang berbayar. Nama lengkap tidak tersedia karena database kebocoran tidak bisa dicari dari nama.</p><input id="' + p + 'xEmail" placeholder="Email atau nomor telepon" autocomplete="off"><select id="' + p + 'xChg"><option value="">Sudah ganti password setelah kebocoran?</option><option value="ya">Ya, sudah diganti</option><option value="tidak">Belum diganti</option></select><button class="pri" onclick="emailRun(\'' + p + '\')">Analisa</button><div id="' + p + 'xOut"></div></div>';
+}
+
+const PR = {};
+
+function profileBlock(p) {
+  return '<div class="item"><b>Analisa tautan profil</b><p class="dim">Tempel tautan profil Instagram, Facebook, TikTok, atau X. Dibaca dari halaman publiknya saja. Status 2FA, kontak pemulihan, dan riwayat login tidak tampil di halaman publik, jadi tidak bisa dibaca dari tautan.</p><textarea id="' + p + 'pLinks" rows="2" placeholder="Satu tautan per baris"></textarea><button class="pri" onclick="profileRun(\'' + p + '\')">Analisa tautan</button><div id="' + p + 'pOut"></div></div>';
+}
+
+function profileHtml(r) {
+  const lv = ['Info', 'Rendah', 'Sedang', 'Tinggi'];
+  return r.profiles.map(x => '<div class="item"><b>' + esc(x.platform || 'Tautan') + (x.user ? ' (' + esc(x.user) + ')' : '') + '</b><br>' + (x.error ? '<span class="bad">' + esc(x.error) + '</span>' : x.readable ? '<span class="ok">Terbaca</span>' + (x.bio ? '<br><span class="dim">' + esc(x.bio) + '</span>' : '') : '<span class="dim">Tidak terbaca dari luar</span>') + '</div>').join('') +
+    r.findings.map(f => '<div class="item"><b>' + lv[f.lv] + '</b><br>' + esc(f.t) + '</div>').join('');
+}
+
+async function profileRun(p) {
+  const out = $(p + 'pOut');
+  out.innerHTML = '<p class="dim">Membaca profil…</p>';
+  const r = await K('profile_report', { links: $(p + 'pLinks').value });
+  if (!r.success) { out.innerHTML = '<p class="bad">' + esc(r.error) + '</p>'; return; }
+  PR[p] = r;
+  out.innerHTML = profileHtml(r) + (p === 'o' ? '<button class="pri" onclick="profileCompose()">Susun balasan (AI)</button>' : '');
+}
+
+async function profileCompose() {
+  const r = PR.o;
+  if (!r) return;
+  const note = $('aiIn') ? $('aiIn').value.trim() : '';
+  if ($('aiIn')) $('aiIn').value = '';
+  await aiCall(r.text + (note ? '\n\nCatatan:\n' + note : ''), 'Susun balasan dari profil: ' + r.profiles.map(x => x.platform).join(', '), {});
 }
 
 function emailHtml(r) {
@@ -541,7 +570,7 @@ function emailHtml(r) {
 async function emailRun(p) {
   const out = $(p + 'xOut');
   out.innerHTML = '<p class="dim">Menganalisa…</p>';
-  const r = await K('email_report', { email: $(p + 'xEmail').value, changed: $(p + 'xChg').value, name: $(p + 'xName').value, phone: $(p + 'xPhone').value });
+  const r = await K('email_report', { email: $(p + 'xEmail').value, changed: $(p + 'xChg').value });
   if (!r.success) { out.innerHTML = '<p class="bad">' + esc(r.error) + '</p>'; return; }
   ER[p] = r;
   out.innerHTML = emailHtml(r) + (p === 'o' ? '<button class="pri" onclick="emailCompose()">Susun balasan (AI)</button>' : '');
@@ -601,7 +630,7 @@ async function groupSend(id) {
   $('gWait').textContent = '';
 }
 
-const CLIENT_AI = emailBlock('c') + '<div class="item"><b>Periksa akunmu sendiri</b><p class="dim">Buka menu keamanan di tiap akun, lihat jawabannya, lalu isi di sini. Isian akun hanya diproses di perangkatmu.</p>' + formHtml('c') + '<button class="pri" onclick="clientCheck()">Periksa</button><div id="ckOut"></div></div>' +
+const CLIENT_AI = emailBlock('c') + profileBlock('c') + '<div class="item"><details><summary>Isi manual jika tautan tidak terbaca</summary><p class="dim">Buka menu keamanan di tiap akun, lihat jawabannya, lalu isi di sini. Isian akun hanya diproses di perangkatmu.</p>' + formHtml('c') + '<button class="pri" onclick="clientCheck()">Periksa</button></details><div id="ckOut"></div></div>' +
   '<div class="item"><b>Tanya AI</b><p class="dim">Tulis catatan atau pertanyaan tentang akunmu. Jangan tulis password. Teks dikirim ke AI untuk dianalisa dan tidak disimpan di server kami.</p><label class="dim"><input type="checkbox" id="caUse" checked style="width:auto;min-height:0"> Sertakan hasil pemeriksaan di atas</label><textarea id="caIn" rows="3" placeholder="Pertanyaan atau catatan"></textarea><button class="pri" onclick="clientAi()">Kirim ke AI</button><div id="caOut" class="item" style="white-space:pre-wrap"></div></div>';
 
 async function clientCheck() {
