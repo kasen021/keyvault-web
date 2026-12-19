@@ -17,7 +17,7 @@ function identity(born) {
   return { address: hex(a), anchorKey: hex(ratchetAnchorKey(st)), state: hex(ratchetSave(st)) };
 }
 
-const newBorn = () => BigInt(Date.now()) * 1000000n + BigInt(randomBytes(3).readUIntBE(0, 3) % 1000000);
+const newBorn = () => BigInt(Date.now()) * 1000000n + (process.hrtime.bigint() % 1000000n);
 
 async function register(idn, created) {
   await redis.set('acct:' + idn.address, JSON.stringify({ anchorKey: idn.anchorKey, state: idn.state, created: created || Date.now() }));

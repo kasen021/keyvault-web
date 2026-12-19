@@ -364,7 +364,7 @@ const PLATS = [['ig', 'Instagram'], ['fb', 'Facebook'], ['tt', 'TikTok'], ['x', 
 const OPT = (v, l) => '<option value="' + v + '">' + l + '</option>';
 
 function formHtml(p) {
-  return '<input id="' + p + 'Email" placeholder="Email utama (untuk cek kebocoran)" autocomplete="off">' +
+  return '' +
     '<select id="' + p + 'Reuse">' + OPT('', 'Password dipakai di banyak akun?') + OPT('ya', 'Ya, sama di beberapa akun') + OPT('tidak', 'Tidak, berbeda tiap akun') + '</select>' +
     PLATS.map(pl => '<details><summary>' + pl[1] + '</summary>' +
       '<input id="' + p + pl[0] + 'U" placeholder="Nama pengguna atau tautan" autocomplete="off">' +
@@ -377,13 +377,18 @@ function formHtml(p) {
       '</details>').join('');
 }
 
+function userFrom(v) {
+  const m = v.match(/(?:instagram\.com|facebook\.com|tiktok\.com|twitter\.com|x\.com)\/@?([A-Za-z0-9._-]+)/i);
+  return m ? m[1] : v.replace(/^@/, '');
+}
+
 function readForm(p) {
   const v = id => ($(id) ? $(id).value.trim() : '');
   const n = id => { const x = parseInt(v(id), 10); return isNaN(x) ? null : x; };
   return {
     email: v(p + 'Email'),
     reuse: v(p + 'Reuse'),
-    acc: PLATS.map(pl => ({ name: pl[1], user: v(p + pl[0] + 'U'), tfa: v(p + pl[0] + 'T'), recE: v(p + pl[0] + 'E'), recN: v(p + pl[0] + 'N'), shared: v(p + pl[0] + 'S'), dev: n(p + pl[0] + 'D'), unk: n(p + pl[0] + 'K') }))
+    acc: PLATS.map(pl => ({ name: pl[1], user: userFrom(v(p + pl[0] + 'U')), tfa: v(p + pl[0] + 'T'), recE: v(p + pl[0] + 'E'), recN: v(p + pl[0] + 'N'), shared: v(p + pl[0] + 'S'), dev: n(p + pl[0] + 'D'), unk: n(p + pl[0] + 'K') }))
       .filter(a => a.user || a.tfa || a.recE || a.recN || a.shared || a.dev !== null || a.unk !== null)
   };
 }
@@ -391,8 +396,12 @@ function readForm(p) {
 function analyze(d, br) {
   const F = [];
   const add = (lv, t) => F.push({ lv, t });
+  let answered = 0;
   d.acc.forEach(a => {
     const nm = a.name + (a.user ? ' (' + a.user + ')' : '');
+    ['tfa', 'recE', 'recN', 'shared'].forEach(k => { if (a[k]) answered++; });
+    if (a.dev !== null) answered++;
+    if (a.unk !== null) answered++;
     if (a.unk) add(3, nm + ': ada ' + a.unk + ' login tidak dikenal dalam 24 jam. Keluarkan semua sesi sekarang, ganti password, lalu cek verifikasi 2 langkah.');
     if (a.unk && a.tfa === 'tidak') add(3, nm + ': ada login tidak dikenal dan verifikasi 2 langkah mati. Anggap akun sudah dimasuki orang lain.');
     if (a.tfa === 'tidak') add(3, nm + ': verifikasi 2 langkah mati. Aktifkan lewat aplikasi autentikator.');
@@ -404,18 +413,21 @@ function analyze(d, br) {
   });
   const sh = d.acc.filter(a => a.shared === 'ya').map(a => a.name);
   if (sh.length >= 2) add(2, 'Akun yang berbagi kontak: ' + sh.join(', ') + '. Amankan email atau nomor yang dipakai bersama lebih dulu, karena itu pintu ke semuanya.');
+  if (d.reuse) answered++;
   if (d.reuse === 'ya') add(3, 'Password yang sama dipakai di beberapa akun. Satu kebocoran membuka semuanya. Buat password berbeda tiap akun, mulai dari email dan akun yang paling penting.');
+  if (br) answered++;
   if (br && br.length) add(3, 'Email ' + d.email + ' muncul di ' + br.length + ' kebocoran (' + br.slice(0, 6).join(', ') + (br.length > 6 ? ', dan lainnya' : '') + '). Ganti password semua akun yang memakai email ini.');
   F.sort((x, y) => y.lv - x.lv);
-  const score = Math.max(0, 100 - F.reduce((s, f) => s + (f.lv === 3 ? 20 : f.lv === 2 ? 10 : 4), 0));
-  return { F, score };
+  const score = answered ? Math.max(0, 100 - F.reduce((s, f) => s + (f.lv === 3 ? 20 : f.lv === 2 ? 10 : 4), 0)) : null;
+  return { F, score, answered };
 }
 
 function resultHtml(res, note) {
-  const tag = res.score >= 80 ? ['ok', 'Cukup aman'] : res.score >= 50 ? ['dim', 'Perlu diperbaiki'] : ['bad', 'Rawan'];
+  if (!res.answered) return '<p class="bad">Belum ada data keamanan yang diisi, jadi belum ada penilaian.</p><p class="dim">Isi minimal verifikasi 2 langkah, email pemulihan, dan nomor pemulihan dari menu keamanan akunnya.</p>' + (note || '');
+  const tag = res.score >= 80 ? ['ok', 'Tidak ada masalah dari data yang diisi'] : res.score >= 50 ? ['dim', 'Perlu diperbaiki'] : ['bad', 'Rawan'];
   const lv = ['', 'Rendah', 'Sedang', 'Tinggi'];
-  return '<p><b class="' + tag[0] + '">Skor ' + res.score + '/100 · ' + tag[1] + '</b></p>' +
-    (res.F.length ? res.F.map((f, i) => '<div class="item"><b>' + (i + 1) + '. ' + lv[f.lv] + '</b><br>' + esc(f.t) + '</div>').join('') : '<p class="dim">Tidak ada masalah dari data yang diisi. Ini bukan jaminan aman, hanya mencakup yang diisi.</p>') + (note || '');
+  return '<p><b class="' + tag[0] + '">Skor ' + res.score + '/100 · ' + tag[1] + '</b><br><span class="dim">Dari ' + res.answered + ' jawaban yang diisi. Pertanyaan yang kosong tidak dinilai.</span></p>' +
+    (res.F.length ? res.F.map((f, i) => '<div class="item"><b>' + (i + 1) + '. ' + lv[f.lv] + '</b><br>' + esc(f.t) + '</div>').join('') : '<p class="dim">Tidak ada masalah dari ' + res.answered + ' jawaban yang diisi. Ini bukan jaminan aman.</p>') + (note || '');
 }
 
 function findingsText(res) {
@@ -441,6 +453,7 @@ async function ownerCheck() { const x = await runCheck('o', 'oRes'); if (x) OK =
 async function ownerCompose() {
   const x = await ownerCheck();
   if (!x) return;
+  if (!x.res.answered) { alert('Isi dulu jawaban keamanan, misalnya verifikasi 2 langkah. Tanpa data, AI tidak bisa menyimpulkan.'); return; }
   const bio = $('fBio').value.trim();
   const note = $('aiIn').value.trim();
   $('aiIn').value = '';
@@ -512,13 +525,14 @@ const ER = {};
 let GM = { after: 0 };
 
 function emailBlock(p) {
-  return '<div class="item"><b>Analisa email</b><p class="dim">Cek kebocoran, apakah datanya masih bisa dipakai penyerang, dan rating keamanan email domainnya. Passwordmu tidak perlu diketahui.</p><input id="' + p + 'xEmail" placeholder="Alamat email" autocomplete="off"><button class="pri" onclick="emailRun(\'' + p + '\')">Analisa email</button><div id="' + p + 'xOut"></div></div>';
+  return '<div class="item"><b>Analisa email</b><p class="dim">Cek kebocoran, apakah datanya masih bisa dipakai penyerang, dan rating keamanan email domainnya. Passwordmu tidak perlu diketahui.</p><input id="' + p + 'xEmail" placeholder="Alamat email" autocomplete="off"><select id="' + p + 'xChg"><option value="">Sudah ganti password setelah kebocoran?</option><option value="ya">Ya, sudah diganti</option><option value="tidak">Belum diganti</option></select><input id="' + p + 'xName" placeholder="Nama lengkap (opsional)" autocomplete="off"><input id="' + p + 'xPhone" inputmode="tel" placeholder="Nomor telepon (opsional)" autocomplete="off"><button class="pri" onclick="emailRun(\'' + p + '\')">Analisa email</button><div id="' + p + 'xOut"></div></div>';
 }
 
 function emailHtml(r) {
   const col = r.verdictLv >= 3 ? 'bad' : r.verdictLv === 2 ? 'dim' : 'ok';
   let h = '<p><b>Bisa dipakai lagi?</b><br><span class="' + col + '">' + esc(r.verdict) + '</span></p>';
   h += r.items.length ? r.items.map(x => '<div class="item"><b>' + esc(x.name) + '</b>' + (x.date ? ' · ' + esc(x.date) : '') + '<br>' + esc(x.pwLabel) + '<br>Alamat IP bocor: ' + (x.ip ? '<b class="bad">Ya</b>' : 'Tidak') + '<br><span class="dim">Data: ' + esc(x.data.join(', ') || '-') + '</span><br>' + esc(x.reuse) + '</div>').join('') : '<p class="ok">Tidak ditemukan di data kebocoran yang diketahui.</p>';
+  if (r.notes && r.notes.length) h += '<div class="item"><b>Nama dan nomor telepon</b><br>' + r.notes.map(n => esc(n)).join('<br>') + '</div>';
   if (r.domain) h += '<div class="item"><b>Rating keamanan email domain: ' + r.domain.score + '/10</b> · ' + esc(r.domain.domain) + (r.domain.provider ? ' (' + esc(r.domain.provider) + ')' : '') + '<br>' + r.domain.notes.map(n => esc(n)).join('<br>') + '</div>';
   h += '<div class="item"><b>Saran</b><br>' + r.advice.map((a, i) => (i + 1) + '. ' + esc(a)).join('<br>') + '</div>';
   return h;
@@ -527,7 +541,7 @@ function emailHtml(r) {
 async function emailRun(p) {
   const out = $(p + 'xOut');
   out.innerHTML = '<p class="dim">Menganalisa…</p>';
-  const r = await K('email_report', { email: $(p + 'xEmail').value });
+  const r = await K('email_report', { email: $(p + 'xEmail').value, changed: $(p + 'xChg').value, name: $(p + 'xName').value, phone: $(p + 'xPhone').value });
   if (!r.success) { out.innerHTML = '<p class="bad">' + esc(r.error) + '</p>'; return; }
   ER[p] = r;
   out.innerHTML = emailHtml(r) + (p === 'o' ? '<button class="pri" onclick="emailCompose()">Susun balasan (AI)</button>' : '');
@@ -600,7 +614,7 @@ async function clientCheck() {
 
 async function clientAi() {
   let text = $('caIn').value.trim();
-  if ($('caUse').checked && CK) text = 'Hasil pemeriksaan:\n' + (CK.res.F.length ? findingsText(CK.res) : 'Tidak ada temuan dari data yang diisi.') + '\nSkor: ' + CK.res.score + '/100' + (text ? '\n\nCatatan klien:\n' + text : '');
+  if ($('caUse').checked && CK && CK.res.answered > 0) text = 'Hasil pemeriksaan:\n' + (CK.res.F.length ? findingsText(CK.res) : 'Tidak ada temuan dari data yang diisi.') + '\nSkor: ' + CK.res.score + '/100' + (text ? '\n\nCatatan klien:\n' + text : '');
   if (!text.trim()) { $('caOut').textContent = 'Isi catatan atau jalankan pemeriksaan dulu.'; return; }
   $('caOut').textContent = 'Menganalisa…';
   const r = await K('client_ai', { text });

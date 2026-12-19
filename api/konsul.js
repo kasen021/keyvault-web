@@ -57,7 +57,7 @@ function publicServices() {
 }
 
 const PLAIN = 'Tulis dalam bahasa Indonesia sehari-hari yang sederhana, kalimat pendek, tanpa istilah teknis yang tidak perlu dan tanpa kata asing bila ada padanan Indonesia. Langsung ke inti. Tanpa puisi, tanpa kiasan, tanpa tawaran, tanpa pertanyaan balik, tanpa tanda pagar atau huruf tebal.';
-const DATA_ONLY = ' Aturan wajib: setiap kalimat harus menyebut data yang diberikan (nama akun, angka, atau isian). Jangan menambah temuan yang tidak ada di data. Kalau suatu hal tidak ada datanya, tulis satu baris "Belum ada data: ..." lalu jangan membahasnya lagi. Dilarang memberi saran umum yang tidak terkait data. Kamu tidak bisa membuka akun siapa pun.';
+const DATA_ONLY = ' Aturan wajib: setiap kalimat harus menyebut data yang diberikan (nama akun, angka, atau isian). Jangan menambah temuan yang tidak ada di data. Kalau suatu hal tidak ada datanya, tulis satu baris "Belum ada data: ..." lalu jangan membahasnya lagi. Jangan pernah menyatakan akun aman, baik, atau terlindungi; kalau tidak ada temuan, tulis hanya "Belum ada masalah dari data yang diisi". Dilarang memberi saran umum yang tidak terkait data. Kamu tidak bisa membuka akun siapa pun.';
 const PROMPTS = {
   aktivitas: PLAIN + ' Kamu menyusun ringkasan dan balasan untuk layanan Aktivitas Baru. Kamu menerima temuan hasil pemeriksaan yang sudah dihitung oleh aturan, hasil cek kebocoran email, dan catatan. Tugasmu hanya merangkum dan menulis balasan.' + DATA_ONLY + ' Susun: Ringkasan (maksimal 3 kalimat). Yang harus dilakukan dulu (maksimal 5 langkah berurutan, sebut akunnya). Draf balasan untuk klien (maksimal 5 kalimat).',
   gosip: PLAIN + ' Kamu menulis balasan untuk klien layanan Gosip. Kamu menerima hasil hitungan batas anggota dan jeda yang sudah dihitung. Pakai angka itu apa adanya dan jangan membuat angka lain. Layanan masih pre-order, jangan menjanjikan fitur yang belum ada. Tulis balasan maksimal 5 kalimat yang menyebut jeda dan batas anggota, dan jelaskan alasannya dalam satu kalimat.',
@@ -331,45 +331,77 @@ async function analytics(email) {
 
 const PWL = { plaintext: 'Password tersimpan terbuka (tanpa sandi)', easytocrack: 'Password disandikan lemah, mudah dipecahkan', hardtocrack: 'Password disandikan kuat, sulit dipecahkan', unknown: 'Cara penyimpanan password tidak diketahui' };
 
-function judgeBreach(b) {
+function judgeBreach(b, changed) {
   const hasPw = b.data.some(x => /passw/i.test(x));
   const ip = b.data.some(x => /ip address/i.test(x));
   const pers = b.data.filter(x => !/ip address|email|passw|username/i.test(x));
   const year = (b.date.match(/\d{4}/) || [''])[0];
   let lv = 1;
   let reuse = 'Hanya email yang bocor. Tidak bisa dipakai masuk akun. Risikonya spam dan phishing.';
-  if (hasPw && (b.pw === 'plaintext' || b.pw === 'easytocrack')) { lv = 3; reuse = 'Masih bisa dipakai kalau password akun itu, atau akun lain dengan password yang sama, belum diganti' + (year ? ' sejak ' + year : '') + '.'; }
-  else if (hasPw && b.pw === 'hardtocrack') { lv = 1; reuse = 'Sulit dipakai. Hanya berbahaya kalau passwordmu pendek atau umum.'; }
-  else if (hasPw) { lv = 2; reuse = 'Cara penyimpanannya tidak diketahui. Anggap bisa dipakai sampai passwordnya diganti.'; }
-  else if (pers.length) { lv = 2; reuse = 'Tidak bisa dipakai masuk akun, tapi bisa dipakai untuk menyamar atau menipu karena ' + pers.slice(0, 4).join(', ') + ' ikut bocor.'; }
+  if (hasPw && changed === 'ya') {
+    lv = pers.length ? 2 : 1;
+    reuse = 'Password dari kebocoran ini sudah tidak berguna karena sudah kamu ganti.' + (pers.length ? ' Tapi ' + pers.slice(0, 4).join(', ') + ' tetap bisa dipakai untuk menyamar atau menipu.' : '');
+  } else if (hasPw && (b.pw === 'plaintext' || b.pw === 'easytocrack')) {
+    lv = 3;
+    reuse = 'Masih bisa dipakai kalau password akun itu, atau akun lain dengan password yang sama, belum diganti' + (year ? ' sejak ' + year : '') + '.';
+  } else if (hasPw && b.pw === 'hardtocrack') {
+    lv = 1;
+    reuse = 'Sulit dipakai. Hanya berbahaya kalau passwordmu pendek atau umum.';
+  } else if (hasPw) {
+    lv = 2;
+    reuse = 'Cara penyimpanannya tidak diketahui. Anggap bisa dipakai sampai passwordnya diganti.';
+  } else if (pers.length) {
+    lv = 2;
+    reuse = 'Tidak bisa dipakai masuk akun, tapi bisa dipakai untuk menyamar atau menipu karena ' + pers.slice(0, 4).join(', ') + ' ikut bocor.';
+  }
   return { name: b.name, date: b.date, records: b.records, hasPw, pwLabel: hasPw ? (PWL[b.pw] || PWL.unknown) : 'Password tidak ikut bocor', ip, data: b.data, lv, reuse };
 }
 
-async function emailReport(email) {
+async function emailReport(email, ctx) {
+  ctx = ctx || {};
   let a = await analytics(email);
   if (a.error) {
     const b = await breachLookup(email);
     if (b.error) return { error: a.error };
     a = { breaches: b.breaches.map(x => ({ name: x.name, date: x.date || '', pw: 'unknown', data: x.data || [], records: 0 })) };
   }
-  const items = a.breaches.map(judgeBreach).sort((x, y) => y.lv - x.lv);
+  const items = a.breaches.map(b => judgeBreach(b, ctx.changed)).sort((x, y) => y.lv - x.lv);
   const top = items.reduce((m, x) => Math.max(m, x.lv), 0);
-  const verdict = !items.length ? 'Tidak ada kebocoran yang diketahui. Ini bukan jaminan aman.' : top === 3 ? 'YA. Ada data yang masih bisa dipakai penyerang untuk masuk akun.' : top === 2 ? 'SEBAGIAN. Tidak langsung bisa masuk akun, tapi bisa dipakai untuk menyamar atau menipu.' : 'KECIL. Data yang bocor sulit dipakai.';
+  const fixed = ctx.changed === 'ya' && items.some(x => x.hasPw);
+  let verdict;
+  if (!items.length) verdict = 'Tidak ada kebocoran yang diketahui. Ini bukan jaminan aman.';
+  else if (top === 3) verdict = 'YA. Ada data yang masih bisa dipakai penyerang untuk masuk akun.';
+  else if (top === 2) verdict = fixed ? 'TIDAK UNTUK MASUK AKUN. Password yang bocor sudah kamu ganti (menurut jawabanmu). Data pribadi yang ikut bocor masih bisa dipakai untuk menyamar atau menipu.' : 'SEBAGIAN. Tidak langsung bisa masuk akun, tapi bisa dipakai untuk menyamar atau menipu.';
+  else verdict = fixed ? 'KECIL. Password yang bocor sudah kamu ganti (menurut jawabanmu, tidak bisa saya verifikasi).' : 'KECIL. Data yang bocor sulit dipakai.';
   const advice = [];
   if (items.some(x => x.lv === 3)) advice.push('Ganti password semua akun yang memakai email ini, mulai dari email, bank, dan akun penting. Satu akun satu password.');
+  if (fixed) advice.push('Pastikan password lama itu tidak dipakai di akun lain. Kalau dipakai, ganti juga di sana.');
   if (items.some(x => x.hasPw)) advice.push('Aktifkan verifikasi 2 langkah dengan aplikasi autentikator di akun yang memakai email ini.');
-  if (items.some(x => x.lv === 2 && !x.hasPw)) advice.push('Waspada telepon, SMS, atau pesan yang menyebut data pribadimu. Jangan pernah membagikan kode OTP.');
+  if (items.some(x => x.lv === 2 && !x.hasPw) || (fixed && top === 2)) advice.push('Waspada telepon, SMS, atau pesan yang menyebut data pribadimu. Jangan pernah membagikan kode verifikasi.');
   const ipb = items.filter(x => x.ip).map(x => x.name);
   if (ipb.length) advice.push('Alamat IP ikut bocor di ' + ipb.join(', ') + '. IP rumah bisa berganti sehingga risikonya kecil. Restart modem atau pakai VPN bila khawatir.');
+  const notes = [];
+  const withClass = re => items.filter(x => x.data.some(d => re.test(d))).map(x => x.name);
+  if (ctx.name) {
+    const w = withClass(/^names?$|full names?|first names?|last names?/i);
+    notes.push(w.length ? 'Nama lengkap "' + ctx.name + '" termasuk jenis data yang bocor di ' + w.join(', ') + '. Anggap penyerang sudah tahu.' : 'Tidak ada kebocoran dari email ini yang memuat nama.');
+  }
+  if (ctx.phone) {
+    const w = withClass(/phone/i);
+    notes.push(w.length ? 'Nomor telepon ' + ctx.phone + ' termasuk jenis data yang bocor di ' + w.join(', ') + '. Waspada SMS dan telepon penipuan, dan jangan bagikan kode verifikasi.' : 'Tidak ada kebocoran dari email ini yang memuat nomor telepon.');
+  }
+  if (ctx.name || ctx.phone) notes.push('Layanan pengecekan yang dipakai di sini hanya mencari dari email. Nama dan nomor telepon hanya dicocokkan dengan jenis data pada kebocoran email itu.');
   let domain = null;
   try { domain = await domainRating(email.split('@')[1]); } catch (e) { domain = null; }
   if (domain) domain.advice.forEach(x => advice.push(x));
   if (!advice.length) advice.push('Tidak ada tindakan mendesak. Tetap pakai password unik dan verifikasi 2 langkah.');
   const lines = ['Email: ' + email, 'Jumlah kebocoran: ' + items.length, 'Bisa dipakai lagi: ' + verdict];
+  if (ctx.changed) lines.push('Password sudah diganti setelah kebocoran (jawaban pengguna): ' + (ctx.changed === 'ya' ? 'ya' : 'belum'));
   items.forEach(x => lines.push('- ' + x.name + (x.date ? ' (' + x.date + ')' : '') + ': ' + x.pwLabel + '; IP bocor: ' + (x.ip ? 'ya' : 'tidak') + '; data: ' + (x.data.join(', ') || '-') + '; ' + x.reuse));
+  notes.forEach(n => lines.push(n));
   if (domain) lines.push('Rating keamanan email domain ' + domain.domain + ': ' + domain.score + '/10. ' + domain.notes.join(' '));
   lines.push('Saran: ' + advice.join(' | '));
-  return { email, count: items.length, verdict, verdictLv: top, items, advice, domain, text: lines.join('\n') };
+  return { email, count: items.length, verdict, verdictLv: top, items, advice, notes, domain, text: lines.join('\n') };
 }
 
 async function openGosipOrder(me) {
@@ -504,7 +536,7 @@ async function handler(req, res) {
     if (!owner && !(await entitled(me, 'aktivitas'))) return fail(403, 'Layanan Aktivitas Baru belum aktif.');
     const email = String(body.email || '').trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(400, 'Email tidak valid.');
-    const rep = await emailReport(email);
+    const rep = await emailReport(email, { changed: String(body.changed || ''), name: String(body.name || '').trim().substring(0, 80), phone: String(body.phone || '').trim().substring(0, 24) });
     if (rep.error) return fail(502, rep.error);
     return ok(rep);
   }
