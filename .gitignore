@@ -8,3 +8,7 @@ data.json
 public/index.html.before-security-v2
 .vercel
 .env*
+.env.owner
+.owner-addr
+.owner-new
+owner-recover.mjs

@@ -71,7 +71,7 @@ summary{cursor:pointer;font-weight:600;padding:8px 0}
 </main>
 <div id="sheet" class="sheet" hidden><div class="panel"><div id="tabs" class="tabs"></div><div id="pane"></div><p><button onclick="closeSheet()">Tutup</button></p></div></div>
 <div id="authBox" class="sheet" hidden><div class="panel"><h3>Masuk ke Crypto Consultant</h3><div class="tabs"><button id="aNew">Buat Alamat</button><button id="aLogin">Login</button></div><div id="aPane"></div><p><button onclick="authDone(false)">Batal</button></p></div></div>
-<div id="backupBox" class="sheet" hidden><div class="panel"><h3>Simpan Kode Cadangan</h3><p>Kode Cadangan dipakai kalau semua perangkatmu hilang. Unduh backup dan jangan bagikan ke siapa pun. Alamat, Anchor Key, dan Mean Data ada di tab Profil.</p><div id="backupInfo"></div><p><button id="dlBackup">Unduh backup</button><button class="pri" id="backupDone">Saya sudah menyimpan</button></p></div></div>
+<div id="backupBox" class="sheet" hidden><div class="panel"><h3>Akunmu sudah dibuat</h3><p>Untuk login di perangkat lain kamu butuh Anchor Key dan Mean Data. Anchor Key boleh dibagikan. Mean Data berganti tiap beberapa menit dan selalu bisa dilihat di tab Profil perangkat ini.</p><div id="backupInfo"></div><p><button id="dlBackup">Unduh backup</button><button class="pri" id="backupDone">Saya sudah menyimpan</button></p></div></div>
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -123,11 +123,11 @@ function renderCards() {
 function toggleCard(k) { openCard = openCard === k ? '' : k; renderCards(); }
 
 function showBackup(r) {
-  $('backupInfo').innerHTML = '<p class="dim">Kode Cadangan (rahasia)</p><div class="addr">' + esc(r.backup) + '</div>';
+  $('backupInfo').innerHTML = '<p class="dim">Alamat</p><div class="addr">' + esc(r.address) + '</div><p class="dim">Anchor Key (boleh dibagikan)</p><div class="addr">' + esc(r.anchorKey) + '</div><p class="dim">Mean Data (berganti tiap beberapa menit)</p><div class="addr">' + esc(r.mean) + '</div>';
   $('dlBackup').onclick = () => {
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([JSON.stringify({ address: r.address, anchorKey: r.anchorKey, backup: r.backup }, null, 2)], { type: 'application/json' }));
-    a.download = 'crypto-consultant-backup.json';
+    a.href = URL.createObjectURL(new Blob([JSON.stringify({ address: r.address, anchorKey: r.anchorKey }, null, 2)], { type: 'application/json' }));
+    a.download = 'crypto-consultant-akun.json';
     a.click();
   };
   $('backupBox').hidden = false;
@@ -150,9 +150,9 @@ function renderAuth() {
   $('aNew').className = authMode === 'new' ? 'pri' : '';
   $('aLogin').className = authMode === 'login' ? 'pri' : '';
   if (authMode === 'new') {
-    $('aPane').innerHTML = '<p>Alamat SAI-288 dibuat otomatis untukmu. Kamu juga mendapat Kode Cadangan untuk berjaga-jaga kalau semua perangkat hilang.</p><button class="pri" onclick="createAccount()">Buat Alamat</button>';
+    $('aPane').innerHTML = '<p>Alamat SAI-288 dibuat otomatis untukmu, lengkap dengan Anchor Key dan Mean Data.</p><button class="pri" onclick="createAccount()">Buat Alamat</button>';
   } else {
-    $('aPane').innerHTML = '<input id="lAk" placeholder="Anchor Key" autocomplete="off"><input id="lMean" placeholder="Mean Data" autocomplete="off"><button class="pri" onclick="loginMean()">Login</button><p class="dim">Mean Data ada di tab Profil pada perangkat yang sudah login.</p><details><summary>Semua perangkat hilang? Pakai Kode Cadangan</summary><input id="lBk" placeholder="Kode Cadangan" autocomplete="off"><button onclick="loginBackup()">Login dengan Kode Cadangan</button></details>';
+    $('aPane').innerHTML = '<input id="lAk" placeholder="Anchor Key" autocomplete="off"><input id="lMean" placeholder="Mean Data" autocomplete="off"><button class="pri" onclick="loginMean()">Login</button><p class="dim">Mean Data ada di tab Profil pada perangkat yang sudah login.</p>';
   }
 }
 async function createAccount() {
@@ -165,12 +165,6 @@ async function createAccount() {
 }
 async function loginMean() {
   const r = await api('akun', { action: 'login', anchorKey: $('lAk').value, mean: $('lMean').value });
-  if (!r.success) { alert(r.error); return; }
-  await loadStatus();
-  authDone(true);
-}
-async function loginBackup() {
-  const r = await api('akun', { action: 'login', backup: $('lBk').value });
   if (!r.success) { alert(r.error); return; }
   await loadStatus();
   authDone(true);

@@ -54,22 +54,12 @@ export default async function handler(req, res) {
     if (!idn) return fail(500, 'Gagal membuat alamat. Coba lagi.');
     await register(idn, 0);
     await startSession(res, idn.address);
-    return ok({ address: idn.address, anchorKey: idn.anchorKey, backup: hex(seed) });
+    const st0 = ratchetLoad(hexDecode(idn.state), 0, ZERO);
+    return ok({ address: idn.address, anchorKey: idn.anchorKey, mean: hex(meanWide(st0, nowSec())) });
   }
 
   if (act === 'login') {
     if (await limited(req, 'login', 20)) return fail(429, 'Terlalu banyak percobaan. Coba lagi nanti.');
-    if (body.backup) {
-      const seed = hexDecode(String(body.backup));
-      if (seed.length !== 36 || shoelace(seed) <= 0n) return fail(400, 'Kode Cadangan tidak valid.');
-      const idn = identity(seed);
-      const raw = idn ? await redis.get('acct:' + idn.address) : null;
-      if (!raw) return fail(401, 'Kode Cadangan tidak dikenal.');
-      const reg = JSON.parse(raw);
-      if (!reg.state) await register(idn, reg.created);
-      await startSession(res, idn.address);
-      return ok({ address: idn.address, anchorKey: idn.anchorKey });
-    }
     const ak = hexDecode(String(body.anchorKey || ''));
     const mean = hexDecode(String(body.mean || ''));
     if (ak.length !== 36 || mean.length !== 36) return fail(400, 'Anchor Key dan Mean Data masing-masing 72 karakter heksadesimal.');
@@ -102,7 +92,7 @@ export default async function handler(req, res) {
 
   if (act === 'mean') {
     const reg = JSON.parse((await redis.get('acct:' + me)) || '{}');
-    if (!reg.state) return fail(409, 'Akun ini belum punya Mean Data. Login ulang dengan Kode Cadangan.');
+    if (!reg.state) return fail(409, 'Akun ini belum punya Mean Data.');
     const st = ratchetLoad(hexDecode(reg.state), 0, ZERO);
     const t = nowSec();
     const left = WINDOW - (t % WINDOW);
