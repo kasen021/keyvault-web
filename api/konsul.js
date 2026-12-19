@@ -55,13 +55,33 @@ function publicServices() {
   return out;
 }
 
-const STYLE = 'Jawab dalam bahasa Indonesia, langsung, tanpa puisi, tanpa analogi, tanpa tawaran, tanpa pertanyaan balik. SAI-288 adalah algoritma Ratchet, bukan hash.';
+const PLAIN = 'Tulis dalam bahasa Indonesia sehari-hari yang sederhana, kalimat pendek, tanpa istilah teknis yang tidak perlu dan tanpa kata asing bila ada padanan Indonesia. Langsung ke inti. Tanpa puisi, tanpa kiasan, tanpa tawaran, tanpa pertanyaan balik, tanpa tanda pagar atau huruf tebal.';
 const PROMPTS = {
-  aktivitas: STYLE + ' Kamu asisten keamanan akun untuk layanan Aktivitas Baru. Input berupa catatan, data login, daftar perangkat, atau percakapan dengan klien. Keluarkan: 1) Ringkasan temuan. 2) Tingkat risiko rendah, sedang, atau tinggi beserta alasannya. 3) Langkah pengamanan berurutan. 4) Draf balasan singkat untuk klien. Jangan mengarang temuan. Jika data kurang, sebut data apa yang dibutuhkan. Jangan menyarankan masuk ke akun orang lain.',
-  gosip: STYLE + ' Kamu asisten untuk layanan Gosip, yaitu grup chat privat dengan batas anggota dan jeda kirim 5 sampai 30 detik. Status layanan masih pre-order, jangan menjanjikan fitur yang belum ada. Keluarkan: 1) Saran pengaturan grup. 2) Risiko privasi yang tersisa. 3) Draf balasan singkat untuk klien.',
-  cryptanalysis: STYLE + ' Kamu analis kriptografi dan keamanan. Format: 1) Deskripsi singkat. 2) Rating Keamanan X/10 dengan alasan. 3) Diagnosa kriptografi dan semua jenis kriptografi yang dipakai. 4) Bug atau kelemahan kode jika sumber kode tersedia. 5) Saran keamanan. Hanya baca dan analisa, jangan menulis ulang kode.',
-  client: STYLE + ' Kamu asisten Aktivitas Baru untuk klien. Klien menempelkan data aktivitas akunnya sendiri. Analisa dan beri langkah pengamanan berurutan, singkat. Jangan meminta password. Jangan menyarankan masuk ke akun orang lain. Jika data kurang, sebut data apa yang dibutuhkan.'
+  aktivitas: PLAIN + ' Kamu penasihat keamanan akun untuk layanan Aktivitas Baru. Kamu menerima hasil pengecekan kebocoran email (jika ada), tautan akun media sosial yang disebut, dan catatan dari pemilik layanan atau klien. Kamu tidak bisa membuka akun siapa pun, jadi kamu tidak bisa melihat riwayat login, status verifikasi 2 langkah, atau kontak pemulihan. Jangan menebak hal itu. Katakan bahwa pemilik akun harus melihatnya sendiri di menu keamanan akunnya, lalu sebutkan apa yang harus dicari. Susun jawaban dengan urutan: Temuan (hanya dari data yang ada), Tingkat risiko (rendah, sedang, atau tinggi) beserta alasannya, Langkah yang harus dilakukan (berurutan, paling penting dulu), Kalimat siap kirim untuk klien. Kalau tidak ada kebocoran, katakan tidak ditemukan dan jangan anggap itu berarti pasti aman.',
+  gosip: PLAIN + ' Kamu pengatur grup untuk layanan Gosip: grup chat tertutup dengan batas jumlah anggota atau tanpa batas, dan jeda antar pesan 5 sampai 30 detik supaya tidak jadi spam. Layanan ini masih pre-order, jadi jangan menjanjikan fitur yang belum ada. Dari keterangan yang diberikan, sarankan batas anggota dan jeda yang cocok beserta alasan singkatnya, jelaskan cara membagikan tautan grup dengan aman, lalu tulis kalimat siap kirim untuk klien. Jangan mengarang cara kerja teknis.',
+  cryptanalysis: 'Kamu analis kriptografi dan keamanan sistem. Boleh memakai istilah teknis. SAI-288 adalah algoritma Ratchet, bukan hash, dan tidak dipakai untuk enkripsi. Tanpa puisi, tanpa kiasan, tanpa tawaran, tanpa pertanyaan balik, tanpa tanda pagar atau huruf tebal. Susun jawaban: 1) Deskripsi singkat sistem. 2) Rating Keamanan X/10 dan alasannya. 3) Diagnosa kriptografi dan semua jenis kriptografi yang dipakai. 4) Bug atau kelemahan kode bila sumber kode tersedia, sebut lokasinya. 5) Saran keamanan berurutan. Hanya baca dan analisa, jangan menulis ulang kode. Jangan menebak hal yang tidak terlihat dari bahan yang diberikan, sebut bahan apa yang kurang.',
+  client: PLAIN + ' Kamu asisten Aktivitas Baru untuk klien. Klien menempelkan catatan tentang akunnya sendiri. Jelaskan artinya dan beri langkah pengamanan berurutan yang singkat. Jangan minta password. Kamu tidak bisa membuka akun mereka. Kalau catatannya kurang, sebut satu atau dua hal yang perlu mereka lihat di menu keamanan akunnya.'
 };
+
+async function breachLookup(email) {
+  const hk = process.env.HIBP_KEY;
+  if (hk) {
+    const r = await fetch('https://haveibeenpwned.com/api/v3/breachedaccount/' + encodeURIComponent(email) + '?truncateResponse=false', { headers: { 'hibp-api-key': hk, 'user-agent': 'crypto-consultant' } }).catch(() => null);
+    if (!r) return { error: 'Layanan pengecekan tidak bisa dihubungi.' };
+    if (r.status === 404) return { breaches: [] };
+    if (!r.ok) return { error: 'Layanan pengecekan menolak permintaan (' + r.status + ').' };
+    const j = await r.json();
+    return { breaches: j.map(b => ({ name: b.Name, date: b.BreachDate, data: b.DataClasses })) };
+  }
+  const r = await fetch('https://api.xposedornot.com/v1/check-email/' + encodeURIComponent(email), { headers: { 'user-agent': 'crypto-consultant' } }).catch(() => null);
+  if (!r) return { error: 'Layanan pengecekan tidak bisa dihubungi.' };
+  if (r.status === 404) return { breaches: [] };
+  if (r.status === 429) return { error: 'Layanan pengecekan sedang dibatasi. Coba lagi beberapa menit lagi.' };
+  if (!r.ok) return { error: 'Layanan pengecekan menolak permintaan (' + r.status + ').' };
+  const j = await r.json().catch(() => ({}));
+  const flat = [].concat.apply([], Array.isArray(j.breaches) ? j.breaches : []);
+  return { breaches: flat.filter(x => typeof x === 'string').map(n => ({ name: n, date: '', data: [] })) };
+}
 
 async function groq(system, messages) {
   const key = process.env.GROQ_API_KEY;
@@ -206,14 +226,9 @@ async function handler(req, res) {
     if (!(await entitled(me, 'aktivitas'))) return fail(403, 'Layanan Aktivitas Baru belum aktif.');
     const email = String(body.email || '').trim().toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail(400, 'Email tidak valid.');
-    const key = process.env.HIBP_KEY;
-    if (!key) return fail(503, 'Pengecekan email belum diaktifkan.');
-    const r = await fetch('https://haveibeenpwned.com/api/v3/breachedaccount/' + encodeURIComponent(email) + '?truncateResponse=false', { headers: { 'hibp-api-key': key, 'user-agent': 'crypto-consultant' } }).catch(() => null);
-    if (!r) return fail(502, 'Gagal menghubungi layanan pengecekan.');
-    if (r.status === 404) return ok({ breaches: [] });
-    if (!r.ok) return fail(502, 'Layanan pengecekan menolak permintaan.');
-    const j = await r.json();
-    return ok({ breaches: j.map(b => ({ name: b.Name, date: b.BreachDate, data: b.DataClasses })) });
+    const lk = await breachLookup(email);
+    if (lk.error) return fail(502, lk.error);
+    return ok({ breaches: lk.breaches });
   }
 
   if (act === 'client_ai') {
@@ -264,22 +279,38 @@ async function handler(req, res) {
   if (act === 'owner_ai') {
     const tool = body.tool === 'aktivitas' || body.tool === 'gosip' ? body.tool : 'cryptanalysis';
     const text = String(body.text || '').substring(0, 20000);
-    if (!text.trim()) return fail(400, 'Isi pesan.');
+    const f = body.fields && typeof body.fields === 'object' ? body.fields : {};
     let ctx = '';
-    if (tool === 'cryptanalysis' && body.url) {
-      const u = String(body.url).trim();
-      if (u) {
-        if (!/^https:\/\//.test(u)) return fail(400, 'URL harus https.');
-        const r = await fetch(u).catch(() => null);
-        if (!r || !r.ok) return fail(400, 'URL tidak bisa dibaca.');
-        ctx += 'Isi URL:\n' + (await r.text()).substring(0, 40000) + '\n\n';
+    if (tool === 'aktivitas') {
+      const found = new Set();
+      const pool = String(f.email || '') + ' ' + text;
+      (pool.match(/[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+/g) || []).slice(0, 3).forEach(x => found.add(x.toLowerCase()));
+      for (const em of found) {
+        const lk = await breachLookup(em);
+        let line = 'tidak ditemukan di data kebocoran yang diketahui';
+        if (lk.error) line = 'pengecekan gagal (' + lk.error + ')';
+        else if (lk.breaches.length) line = lk.breaches.length + ' kebocoran: ' + lk.breaches.map(b => b.name + (b.date ? ' (' + b.date + ')' : '') + (b.data && b.data.length ? ', data: ' + b.data.join(', ') : '')).join('; ');
+        ctx += 'Hasil cek kebocoran untuk ' + em + ': ' + line + '\n';
       }
+      const links = String(f.links || '').trim();
+      if (links) ctx += 'Akun yang disebut: ' + links.substring(0, 800) + '\n';
+      if (ctx) ctx += '\n';
+      if (!ctx && !text.trim()) return fail(400, 'Isi email, tautan akun, atau catatan.');
+    } else if (!text.trim()) {
+      return fail(400, 'Isi pesan.');
+    }
+    const url = String(f.url || body.url || '').trim();
+    if (tool === 'cryptanalysis' && url) {
+      if (!/^https:\/\//.test(url)) return fail(400, 'URL harus https.');
+      const r = await fetch(url).catch(() => null);
+      if (!r || !r.ok) return fail(400, 'URL tidak bisa dibaca.');
+      ctx += 'Isi URL:\n' + (await r.text()).substring(0, 40000) + '\n\n';
     }
     if (body.withThread && ADDR.test(String(body.peer || ''))) {
       const t = await jget(pairKey(me, body.peer), []);
       ctx += 'Percakapan dengan klien:\n' + t.slice(-20).map(m => (m.from === me ? 'Saya: ' : 'Klien: ') + m.text).join('\n') + '\n\n';
     }
-    const out = await groq(PROMPTS[tool], cleanHist(body.history).concat([{ role: 'user', content: ctx + text }]));
+    const out = await groq(PROMPTS[tool], cleanHist(body.history).concat([{ role: 'user', content: ctx + (text.trim() || 'Analisa data di atas.') }]));
     if (out.error) return fail(502, out.error);
     return ok({ text: out.text });
   }
