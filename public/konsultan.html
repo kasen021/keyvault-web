@@ -330,8 +330,9 @@ function paneAi() {
   const thread = AI.peer ? '<label class="dim"><input type="checkbox" id="aiThread" checked style="width:auto;min-height:0"> Sertakan percakapan ini sebagai konteks</label>' : '';
   let body = '', btns = '', ph = 'Catatan tambahan (opsional)';
   if (t === 'aktivitas') {
-    body = emailBlock('o') + profileBlock('o') + formBlock('o') + complaintBlock('o') + '<textarea id="fBio" rows="2" placeholder="Bio atau profil publik yang terlihat (opsional, salin)"></textarea><div id="oRes"></div>';
-    btns = '<button onclick="ownerCheck()">Periksa</button><button class="pri" onclick="ownerCompose()">Susun balasan (AI)</button>';
+    body = aktBlock('o');
+    btns = '<button class="pri" onclick="aiFollow()">Tanya AI lanjutan</button>';
+    ph = 'Pertanyaan lanjutan untuk AI';
   } else if (t === 'gosip') {
     body = '<input id="gN" inputmode="numeric" placeholder="Perkiraan jumlah anggota"><input id="gA" inputmode="numeric" placeholder="Persen anggota aktif bersamaan" value="30"><input id="gR" inputmode="numeric" placeholder="Pesan per menit yang masih nyaman dibaca" value="20"><div id="gOut"></div>';
     btns = '<button onclick="gosipHitung()">Hitung</button><button class="pri" onclick="gosipDraft()">Draf balasan (AI)</button>';
@@ -580,9 +581,11 @@ function clsRow(c) {
 
 function emailHtml(r) {
   const col = r.verdictLv >= 3 ? 'bad' : r.verdictLv === 2 ? 'dim' : 'ok';
-  let h = '<p><b>Bisa dipakai lagi?</b><br><span class="' + col + '">' + esc(r.verdict) + '</span></p>';
-  if (r.items.length) h += '<p class="dim">Layanan pengecekan hanya memberi tahu jenis data yang bocor, bukan isinya. Isi seperti tanggal lahir dan lokasi tidak bisa ditampilkan oleh sumber mana pun, jadi cek langsung di akun layanan yang bocor itu.</p>';
-  h += r.items.length ? r.items.map(x => '<div class="item"><b>' + esc(x.name) + '</b>' + (x.date ? ' · ' + esc(x.date) : '') + (x.domain ? ' · ' + esc(x.domain) : '') + (x.industry ? ' · ' + esc(x.industry) : '') + (x.records ? ' · ' + Number(x.records).toLocaleString('id-ID') + ' akun terdampak' : '') + '<br>' + esc(x.pwLabel) + '<br>Alamat IP bocor: ' + (x.ip ? '<b class="bad">Ya</b>' : 'Tidak') + '<ul style="margin:6px 0 6px 18px;padding:0">' + x.data.map(clsRow).join('') + '</ul>' + (x.details ? '<span class="dim">Keterangan dari sumber: ' + esc(x.details) + '</span><br>' : '') + esc(x.reuse) + '</div>').join('') : '<p class="ok">Tidak ditemukan di data kebocoran yang diketahui.</p>';
+  let h = '<p><b>Diagnosis</b><br><span class="' + col + '">' + esc(r.verdict) + '</span></p>';
+  if (r.verdictDalil && r.verdictDalil.length) h += '<p class="dim"><b>Dalil:</b><br>' + r.verdictDalil.map(d => '• ' + esc(d)).join('<br>') + '</p>';
+  if (r.sources) h += '<p class="dim">Sumber: ' + r.sources.map(s => esc(s.name) + (s.ok ? ' ✓' : ' (gagal)')).join(' · ') + '</p>';
+  if (r.items.length) h += '<p class="dim">Sumber kebocoran hanya memberi tahu jenis data yang bocor, bukan isinya. Tanggal lahir dan lokasi tidak bisa ditampilkan oleh sumber mana pun.</p>';
+  h += r.items.length ? r.items.map(x => '<div class="item"><b>' + esc(x.name) + '</b>' + (x.date ? ' · ' + esc(x.date) : '') + (x.domain ? ' · ' + esc(x.domain) : '') + (x.industry ? ' · ' + esc(x.industry) : '') + (x.records ? ' · ' + Number(x.records).toLocaleString('id-ID') + ' akun terdampak' : '') + (x.label ? '<br><b class="' + (x.lv >= 3 ? 'bad' : x.lv === 2 ? 'dim' : 'ok') + '">' + esc(x.label) + '</b>' : '') + '<br>' + esc(x.pwLabel) + '<br>Alamat IP bocor: ' + (x.ip ? '<b class="bad">Ya</b>' : 'Tidak') + '<ul style="margin:6px 0 6px 18px;padding:0">' + x.data.map(clsRow).join('') + '</ul>' + (x.details ? '<span class="dim">Keterangan dari sumber: ' + esc(x.details) + '</span><br>' : '') + (x.dalil ? '<span class="dim">Dalil:</span><br>' + x.dalil.map(d => '• ' + esc(d)).join('<br>') : esc(x.reuse)) + '</div>').join('') : '<p class="ok">Tidak ditemukan di data kebocoran yang diketahui.</p>';
   if (r.notes && r.notes.length) h += '<div class="item"><b>Catatan</b><br>' + r.notes.map(n => esc(n)).join('<br>') + '</div>';
   if (r.domain) h += '<div class="item"><b>Rating keamanan email domain: ' + r.domain.score + '/10</b> · ' + esc(r.domain.domain) + (r.domain.provider ? ' (' + esc(r.domain.provider) + ')' : '') + '<br>' + r.domain.notes.map(n => esc(n)).join('<br>') + '</div>';
   h += '<div class="item"><b>Saran</b><br>' + r.advice.map((a, i) => (i + 1) + '. ' + esc(a)).join('<br>') + '</div>';
@@ -654,30 +657,33 @@ async function groupSend(id) {
 
 let EX = null;
 
-function formBlock(p) {
-  return '<div class="item"><b>Formulir keamanan akun</b><p class="dim">Isi dari menu keamanan akun. Yang kosong dilewati. Tempel tautan profil di kolom nama pengguna, namanya diambil otomatis.</p>' + formHtml(p) + '<div id="' + p + 'frmOut"></div></div>';
-}
-
-function complaintBlock(p) {
-  return '<div class="item"><b>Keluh kesah</b><p class="dim">' + (p === 'o' ? 'Tulis keluhan klien dengan kata-katanya sendiri: apa yang terjadi, di platform mana, sejak kapan.' : 'Ceritakan apa yang kamu alami: apa yang terjadi, di platform mana, sejak kapan.') + ' Tombol di bawah menjalankan semua yang terisi di atas, lalu AI menyusun jawabannya. Hanya periksa akun milik klien atau milik orang yang mengizinkannya.</p><textarea id="' + p + 'Cmp" rows="4" placeholder="Contoh: Sejak kemarin saya dapat email reset password Instagram yang tidak saya minta, lalu ada notifikasi login dari perangkat lain"></textarea><button class="pri" onclick="allRun(\'' + p + '\')">Analisa semua dan susun jawaban</button><button onclick="frmRun(\'' + p + '\')">Periksa formulir saja</button><div id="' + p + 'allOut"></div></div>';
-}
-
-function frmRun(p) {
-  const x = analyze(readForm(p), null);
-  $(p + 'frmOut').innerHTML = resultHtml(x, '');
+function aktBlock(p) {
+  const sel = (id, label, opts) => '<select id="' + p + id + '"><option value="">' + label + '</option>' + opts.map(o => '<option value="' + o[0] + '">' + o[1] + '</option>').join('') + '</select>';
+  return '<div class="item"><b>Analisa Aktivitas</b><p class="dim">Isi yang kamu punya, yang kosong dilewati. Satu tombol menjalankan semuanya. Hanya periksa akun milik klien atau milik orang yang mengizinkannya.</p>' +
+    '<input id="' + p + 'xEmail" placeholder="Email' + (ST && ST.hibp ? ' atau nomor telepon' : '') + '" autocomplete="off">' +
+    sel('xChg', 'Password sudah diganti sejak kebocoran?', [['ya', 'Sudah diganti'], ['belum', 'Belum diganti'], ['lupa', 'Tidak ingat']]) +
+    sel('xAcc', 'Akun yang bocor masih dipakai?', [['aktif', 'Masih dipakai'], ['tidak', 'Sudah tidak dipakai'], ['hapus', 'Sudah dihapus'], ['lupa', 'Tidak ingat']]) +
+    sel('xTfa', 'Verifikasi 2 langkah di akun itu?', [['ya', 'Aktif'], ['tidak', 'Mati'], ['tahu', 'Tidak tahu']]) +
+    sel('xReuse', 'Password sama dipakai di akun lain?', [['ya', 'Ya'], ['tidak', 'Tidak'], ['tahu', 'Tidak tahu']]) +
+    '<textarea id="' + p + 'pLinks" rows="2" placeholder="Tautan profil Instagram, Facebook, TikTok, atau X (satu per baris)"></textarea>' +
+    '<details><summary>Status 2FA dan pemulihan tiap akun sosial</summary><p class="dim">Tidak tampil di halaman publik platform, jadi isi dari menu keamanan akunnya.</p>' + formHtml(p) + '</details>' +
+    '<textarea id="' + p + 'Cmp" rows="4" placeholder="Keluh kesah dengan kata-kata sendiri: apa yang terjadi, di mana, sejak kapan"></textarea>' +
+    '<button class="pri" onclick="allRun(\'' + p + '\')">Analisa semua</button><div id="' + p + 'allOut"></div></div>';
 }
 
 async function allRun(p) {
   const out = $(p + 'allOut');
-  const cmp = $(p + 'Cmp').value.trim();
-  const em = $(p + 'xEmail') ? $(p + 'xEmail').value.trim() : '';
-  const links = $(p + 'pLinks') ? $(p + 'pLinks').value.trim() : '';
+  const val = id => ($(p + id) ? $(p + id).value.trim() : '');
+  const em = val('xEmail'), links = val('pLinks'), cmp = val('Cmp');
+  const ctx = { changed: val('xChg'), acct: val('xAcc'), tfa: val('xTfa'), reuse: val('xReuse') };
   const d = readForm(p);
   const hasForm = d.acc.length > 0 || !!d.reuse;
-  if (!cmp && !em && !links && !hasForm) { out.innerHTML = '<p class="bad">Isi formulir, email, tautan profil, atau keluh kesah.</p>'; return; }
+  const hasCtx = Object.keys(ctx).some(k => ctx[k]);
+  if (!cmp && !em && !links && !hasForm && !hasCtx) { out.innerHTML = '<p class="bad">Isi minimal satu hal: email, tautan profil, status, formulir, atau keluh kesah.</p>'; return; }
   out.innerHTML = '<p class="dim">Menganalisa…</p>';
   const parts = [];
   let html = '';
+  if (hasCtx && !em) parts.push('Status dari pengguna: password diganti=' + (ctx.changed || '-') + ', akun=' + (ctx.acct || '-') + ', verifikasi 2 langkah=' + (ctx.tfa || '-') + ', password sama di banyak akun=' + (ctx.reuse || '-'));
   if (cmp) parts.push('Keluhan:\n' + cmp);
   if (hasForm) {
     const x = analyze(d, null);
@@ -685,7 +691,7 @@ async function allRun(p) {
     if (x.answered) parts.push('Jawaban formulir keamanan:\n' + (x.F.length ? findingsText(x) : 'Tidak ada temuan dari jawaban yang diisi.') + '\nSkor: ' + x.score + '/100');
   }
   if (em) {
-    const r = await K('email_report', { email: em, changed: $(p + 'xChg') ? $(p + 'xChg').value : '' });
+    const r = await K('email_report', Object.assign({ email: em }, ctx));
     if (r.success) { ER[p] = r; html += '<h3>Hasil cek kebocoran</h3>' + emailHtml(r); parts.push('Hasil cek kebocoran:\n' + r.text); }
     else { html += '<p class="bad">Cek kebocoran gagal: ' + esc(r.error) + '</p>'; parts.push('Cek kebocoran gagal: ' + r.error); }
   }
@@ -705,7 +711,14 @@ async function allRun(p) {
   out.innerHTML = html + '<h3>Jawaban</h3>' + (r.success ? '<div class="aiMsg" style="white-space:pre-wrap">' + esc(r.text) + '</div>' : '<p class="bad">' + esc(r.error) + '</p>');
 }
 
-const CLIENT_AI = emailBlock('c') + profileBlock('c') + formBlock('c') + complaintBlock('c');
+async function aiFollow() {
+  const t = $('aiIn') ? $('aiIn').value.trim() : '';
+  if (!t) return;
+  $('aiIn').value = '';
+  await aiCall(t, t, {});
+}
+
+const CLIENT_AI = aktBlock('c');
 
 async function clientCheck() {
   const x = await runCheck('c', 'ckOut');

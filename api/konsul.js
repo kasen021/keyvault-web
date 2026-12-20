@@ -57,7 +57,7 @@ function publicServices() {
 }
 
 const PLAIN = 'Tulis dalam bahasa Indonesia sehari-hari yang sederhana, kalimat pendek, tanpa istilah teknis yang tidak perlu dan tanpa kata asing bila ada padanan Indonesia. Langsung ke inti. Tanpa puisi, tanpa kiasan, tanpa tawaran, tanpa pertanyaan balik, tanpa tanda pagar atau huruf tebal.';
-const DATA_ONLY = ' Aturan wajib: setiap kalimat harus menyebut data yang diberikan (nama akun, angka, atau isian). Jangan menambah temuan yang tidak ada di data. Kalau suatu hal tidak ada datanya, tulis satu baris "Belum ada data: ..." lalu jangan membahasnya lagi. Jangan pernah menyatakan akun aman, baik, atau terlindungi; kalau tidak ada temuan, tulis hanya "Belum ada masalah dari data yang diisi". Dilarang memberi saran umum yang tidak terkait data. Kamu tidak bisa membuka akun siapa pun.';
+const DATA_ONLY = ' Aturan wajib: setiap kalimat harus menyebut data yang diberikan (nama akun, angka, atau isian). Jangan menambah temuan yang tidak ada di data. Kalau suatu hal tidak ada datanya, tulis satu baris "Belum ada data: ..." lalu jangan membahasnya lagi. Jangan pernah menyatakan akun aman, baik, atau terlindungi; kalau tidak ada temuan, tulis hanya "Belum ada masalah dari data yang diisi". Dilarang memberi saran umum yang tidak terkait data. Kamu tidak bisa membuka akun siapa pun. Jika data berisi bagian Diagnosis dan Dalil, pakai kesimpulan dan dalil itu apa adanya, jelaskan dengan bahasa sederhana, dan jangan mengubah kesimpulannya.';
 const PROMPTS = {
   aktivitas: PLAIN + ' Kamu menyusun ringkasan dan balasan untuk layanan Aktivitas Baru. Kamu menerima temuan hasil pemeriksaan yang sudah dihitung oleh aturan, hasil cek kebocoran email, dan catatan. Tugasmu hanya merangkum dan menulis balasan.' + DATA_ONLY + ' Susun: Jawaban atas keluhan (2 sampai 4 kalimat yang menyebut detail keluhan: platform, waktu, kejadian). Temuan dari data (hanya yang ada). Yang harus dilakukan dulu (maksimal 5 langkah berurutan, sebut akunnya). Draf balasan untuk klien (maksimal 5 kalimat). Jika tidak ada keluhan yang ditulis, lewati bagian pertama.',
   gosip: PLAIN + ' Kamu menulis balasan untuk klien layanan Gosip. Kamu menerima hasil hitungan batas anggota dan jeda yang sudah dihitung. Pakai angka itu apa adanya dan jangan membuat angka lain. Layanan masih pre-order, jangan menjanjikan fitur yang belum ada. Tulis balasan maksimal 5 kalimat yang menyebut jeda dan batas anggota, dan jelaskan alasannya dalam satu kalimat.',
@@ -357,51 +357,101 @@ function judgeBreach(b, changed) {
   return { name: b.name, date: b.date, records: b.records, domain: b.domain || '', industry: b.industry || '', details: b.details || '', hasPw, pwLabel: hasPw ? (PWL[b.pw] || PWL.unknown) : 'Password tidak ikut bocor', ip, data: b.data, lv, reuse };
 }
 
+async function stealerLookup(kind, value) {
+  const r = await fetch('https://cavalier.hudsonrock.com/api/json/v2/osint-tools/search-by-' + kind + '?' + kind + '=' + encodeURIComponent(value), { headers: { 'user-agent': 'crypto-consultant' }, signal: AbortSignal.timeout(8000) }).catch(() => null);
+  if (!r) return { ok: false, stealers: [] };
+  if (r.status === 404) return { ok: true, stealers: [] };
+  if (!r.ok) return { ok: false, stealers: [] };
+  const j = await r.json().catch(() => null);
+  if (!j) return { ok: false, stealers: [] };
+  const list = Array.isArray(j.stealers) ? j.stealers : [];
+  return { ok: true, stealers: list.map(s => ({ date: String(s.date_compromised || '').substring(0, 10), family: String(s.stealer_family || ''), os: String(s.operating_system || ''), ip: String(s.ip || '') })) };
+}
+
+function dxBreach(b, c) {
+  const hasPw = b.data.some(x => /passw/i.test(x));
+  const ip = b.data.some(x => /ip address/i.test(x));
+  const pers = b.data.filter(x => !/ip address|email|passw|username/i.test(x));
+  const year = (b.date.match(/\d{4}/) || [''])[0];
+  const weak = hasPw && b.pw !== 'hardtocrack';
+  const pwTxt = PWL[b.pw] || PWL.unknown;
+  const dalil = [];
+  let level = 1;
+  let label = 'SULIT DIPAKAI';
+  if (hasPw) dalil.push('Password ikut bocor di ' + b.name + (year ? ' (' + year + ')' : '') + ': ' + pwTxt.toLowerCase() + '.');
+  else dalil.push('Password tidak ikut bocor di ' + b.name + '. Yang bocor: ' + (b.data.join(', ') || '-') + '.');
+  if (weak) {
+    let usable = true;
+    if (c.changed === 'ya') { usable = false; dalil.push('Passwordnya sudah kamu ganti (menurut jawabanmu), jadi password yang bocor tidak berlaku lagi untuk akun itu.'); }
+    else if (c.changed === 'belum') dalil.push('Passwordnya belum diganti sejak kebocoran, jadi password yang bocor masih berlaku.');
+    else dalil.push('Belum diketahui apakah passwordnya sudah diganti. Selama belum, password yang bocor masih berlaku.');
+    if (c.acct === 'hapus') { usable = false; dalil.push('Akunnya sudah dihapus, tidak ada akun yang bisa dimasuki.'); }
+    else if (c.acct === 'tidak') dalil.push('Akun tidak dipakai lagi tapi belum dihapus. Akun terlantar tetap bisa dimasuki dan jarang dipantau pemiliknya.');
+    else if (c.acct === 'aktif') dalil.push('Akun masih dipakai, jadi ada isi yang bisa diambil.');
+    if (usable && c.tfa === 'ya') { dalil.push('Verifikasi 2 langkah aktif, jadi password saja tidak cukup untuk masuk.'); level = 2; label = 'PASSWORD TERBUKA, TAPI TERHALANG VERIFIKASI 2 LANGKAH'; }
+    else if (usable) { level = 3; label = 'MASIH BISA DIPAKAI MASUK AKUN ITU'; if (c.tfa === 'tidak') dalil.push('Verifikasi 2 langkah mati, tidak ada penghalang kedua.'); }
+    else { level = pers.length ? 2 : 1; label = pers.length ? 'TIDAK UNTUK MASUK AKUN, TAPI BISA DIPAKAI MENYAMAR' : 'SULIT DIPAKAI'; if (pers.length) dalil.push('Data pribadi (' + pers.slice(0, 5).join(', ') + ') tetap bocor dan dipakai penipu untuk menyamar. Mengganti password atau menghapus akun tidak menarik data itu kembali.'); }
+    if (c.reuse === 'ya') { level = 3; label = 'BISA DIPAKAI MASUK AKUN LAIN YANG MEMAKAI PASSWORD SAMA'; dalil.push('Password yang sama dipakai di beberapa akun. Password lama yang bocor bisa dicoba ke akun lain, walau akun asalnya sudah diganti atau dihapus.'); }
+  } else if (hasPw) {
+    dalil.push('Password disimpan dengan sandi kuat, jadi menebaknya mahal bagi penyerang. Risiko ada hanya jika passwordmu pendek atau umum.');
+    if (c.reuse === 'ya') { level = 2; label = 'PERLU DIWASPADAI KARENA PASSWORD SAMA DIPAKAI DI BANYAK AKUN'; dalil.push('Password sama dipakai di banyak akun, sehingga satu tebakan yang berhasil membuka semuanya.'); }
+  } else if (pers.length) {
+    level = 2;
+    label = 'TIDAK UNTUK MASUK AKUN, TAPI BISA DIPAKAI MENYAMAR';
+    dalil.push('Data pribadi (' + pers.slice(0, 5).join(', ') + ') dipakai penipu untuk menyamar sebagai kamu atau menembus verifikasi identitas.');
+    if (c.acct === 'hapus') dalil.push('Menghapus akun tidak menarik kembali data yang sudah bocor.');
+  } else {
+    dalil.push('Hanya email yang bocor. Risikonya spam dan phishing.');
+  }
+  return { name: b.name, date: b.date, records: b.records, domain: b.domain || '', industry: b.industry || '', details: b.details || '', hasPw, pwLabel: hasPw ? pwTxt : 'Password tidak ikut bocor', ip, data: b.data, lv: level, label, dalil, reuse: label };
+}
+
+function dxStealer(s, c) {
+  const dalil = ['Tercatat infeksi pencuri data pada ' + (s.date || 'tanggal tidak diketahui') + (s.family ? ' (' + s.family + (s.os ? ', ' + s.os : '') + ')' : '') + '.', 'Pencuri data mengambil password yang tersimpan di browser perangkat itu saat terinfeksi, apa pun kekuatan passwordnya.'];
+  if (c.changed === 'ya') dalil.push('Kalau passwordnya diganti setelah tanggal itu dari perangkat yang sudah bersih, password baru aman. Kalau diganti dari perangkat yang sama, password baru ikut tercuri.');
+  else dalil.push('Password yang tersimpan di perangkat itu dianggap sudah dipegang penyerang sampai diganti dari perangkat yang bersih.');
+  return { name: 'Pencuri data (infostealer)', date: s.date, records: 0, domain: '', industry: '', details: '', hasPw: true, pwLabel: 'Password diambil langsung dari perangkat', ip: false, data: ['Passwords'], lv: 3, label: 'PERANGKAT PERNAH TERINFEKSI, PASSWORD TERSIMPAN TERCURI', dalil, reuse: 'PERANGKAT PERNAH TERINFEKSI' };
+}
+
 async function emailReport(email, ctx) {
   ctx = ctx || {};
-  let a = await analytics(email);
-  if (a.error) {
+  const sources = [];
+  let list = [];
+  const a = await analytics(email);
+  sources.push({ name: 'XposedOrNot', ok: !a.error });
+  if (!a.error) list = a.breaches;
+  if (process.env.HIBP_KEY) {
     const b = await breachLookup(email);
-    if (b.error) return { error: a.error };
-    a = { breaches: b.breaches.map(x => ({ name: x.name, date: x.date || '', pw: 'unknown', data: x.data || [], records: 0 })) };
+    sources.push({ name: 'Have I Been Pwned', ok: !b.error });
+    if (!b.error) b.breaches.forEach(x => {
+      if (!list.some(y => y.name.toLowerCase() === String(x.name).toLowerCase())) list.push({ name: String(x.name), date: x.date || '', pw: 'unknown', data: x.data || [], records: 0, domain: '', industry: '', details: '' });
+    });
   }
-  const items = a.breaches.map(b => judgeBreach(b, ctx.changed)).sort((x, y) => y.lv - x.lv);
-  const top = items.reduce((m, x) => Math.max(m, x.lv), 0);
-  const fixed = ctx.changed === 'ya' && items.some(x => x.hasPw);
-  let verdict;
-  if (!items.length) verdict = 'Tidak ada kebocoran yang diketahui. Ini bukan jaminan aman.';
-  else if (top === 3) verdict = 'YA. Ada data yang masih bisa dipakai penyerang untuk masuk akun.';
-  else if (top === 2) verdict = fixed ? 'TIDAK UNTUK MASUK AKUN. Password yang bocor sudah kamu ganti (menurut jawabanmu). Data pribadi yang ikut bocor masih bisa dipakai untuk menyamar atau menipu.' : 'SEBAGIAN. Tidak langsung bisa masuk akun, tapi bisa dipakai untuk menyamar atau menipu.';
-  else verdict = fixed ? 'KECIL. Password yang bocor sudah kamu ganti (menurut jawabanmu, tidak bisa saya verifikasi).' : 'KECIL. Data yang bocor sulit dipakai.';
+  const sl = await stealerLookup('email', email);
+  sources.push({ name: 'Hudson Rock (pencuri data)', ok: sl.ok });
+  if (!sources.some(s => s.ok)) return { error: 'Semua sumber pengecekan gagal. Coba lagi beberapa menit lagi.' };
+  const items = list.map(b => dxBreach(b, ctx)).concat(sl.ok ? sl.stealers.slice(0, 3).map(s => dxStealer(s, ctx)) : []).sort((x, y) => y.lv - x.lv);
+  const lead = items[0] || null;
+  const okN = sources.filter(s => s.ok).length;
+  const verdict = lead ? lead.label : 'Tidak ada kebocoran yang diketahui dari ' + okN + ' sumber yang menjawab. Ini bukan jaminan aman.';
+  const verdictDalil = lead ? lead.dalil.slice(0, 4) : [];
   const advice = [];
-  if (items.some(x => x.lv === 3)) advice.push('Ganti password semua akun yang memakai email ini, mulai dari email, bank, dan akun penting. Satu akun satu password.');
-  if (fixed) advice.push('Pastikan password lama itu tidak dipakai di akun lain. Kalau dipakai, ganti juga di sana.');
-  if (items.some(x => x.hasPw)) advice.push('Aktifkan verifikasi 2 langkah dengan aplikasi autentikator di akun yang memakai email ini.');
-  if (items.some(x => x.lv === 2 && !x.hasPw) || (fixed && top === 2)) advice.push('Waspada telepon, SMS, atau pesan yang menyebut data pribadimu. Jangan pernah membagikan kode verifikasi.');
+  if (items.some(x => x.name.indexOf('Pencuri data') === 0)) advice.push('Bersihkan perangkat dulu (jalankan antivirus, hapus aplikasi yang tidak dikenal, reset pabrik bila ragu). Baru setelah itu ganti password dari perangkat yang bersih.');
+  if (items.some(x => x.lv === 3)) advice.push('Ganti password akun yang terdampak, lalu ganti juga di akun lain yang memakai password yang sama. Satu akun satu password.');
+  if (ctx.acct === 'tidak') advice.push('Hapus akun yang sudah tidak dipakai supaya tidak jadi pintu masuk.');
+  if (ctx.tfa === 'tidak' || ctx.tfa === 'tahu') advice.push('Aktifkan verifikasi 2 langkah dengan aplikasi autentikator.');
+  if (items.some(x => x.lv === 2 && !x.hasPw)) advice.push('Waspada telepon, SMS, atau pesan yang menyebut data pribadimu. Jangan pernah membagikan kode verifikasi.');
   const ipb = items.filter(x => x.ip).map(x => x.name);
   if (ipb.length) advice.push('Alamat IP ikut bocor di ' + ipb.join(', ') + '. IP rumah bisa berganti sehingga risikonya kecil. Restart modem atau pakai VPN bila khawatir.');
-  const notes = [];
-  const withClass = re => items.filter(x => x.data.some(d => re.test(d))).map(x => x.name);
-  if (ctx.name) {
-    const w = withClass(/^names?$|full names?|first names?|last names?/i);
-    notes.push(w.length ? 'Nama lengkap "' + ctx.name + '" termasuk jenis data yang bocor di ' + w.join(', ') + '. Anggap penyerang sudah tahu.' : 'Tidak ada kebocoran dari email ini yang memuat nama.');
-  }
-  if (ctx.phone) {
-    const w = withClass(/phone/i);
-    notes.push(w.length ? 'Nomor telepon ' + ctx.phone + ' termasuk jenis data yang bocor di ' + w.join(', ') + '. Waspada SMS dan telepon penipuan, dan jangan bagikan kode verifikasi.' : 'Tidak ada kebocoran dari email ini yang memuat nomor telepon.');
-  }
-  if (ctx.name || ctx.phone) notes.push('Layanan pengecekan yang dipakai di sini hanya mencari dari email. Nama dan nomor telepon hanya dicocokkan dengan jenis data pada kebocoran email itu.');
   let domain = null;
   try { domain = await domainRating(email.split('@')[1]); } catch (e) { domain = null; }
   if (domain) domain.advice.forEach(x => advice.push(x));
   if (!advice.length) advice.push('Tidak ada tindakan mendesak. Tetap pakai password unik dan verifikasi 2 langkah.');
-  const lines = ['Email: ' + email, 'Jumlah kebocoran: ' + items.length, 'Bisa dipakai lagi: ' + verdict];
-  if (ctx.changed) lines.push('Password sudah diganti setelah kebocoran (jawaban pengguna): ' + (ctx.changed === 'ya' ? 'ya' : 'belum'));
-  items.forEach(x => lines.push('- ' + x.name + (x.date ? ' (' + x.date + ')' : '') + ': ' + x.pwLabel + '; IP bocor: ' + (x.ip ? 'ya' : 'tidak') + '; data: ' + (x.data.join(', ') || '-') + '; ' + x.reuse));
-  notes.forEach(n => lines.push(n));
+  const lines = ['Email: ' + email, 'Sumber yang menjawab: ' + sources.filter(s => s.ok).map(s => s.name).join(', ') + (sources.some(s => !s.ok) ? ' (gagal: ' + sources.filter(s => !s.ok).map(s => s.name).join(', ') + ')' : ''), 'Status dari pengguna: password diganti=' + (ctx.changed || '-') + ', akun=' + (ctx.acct || '-') + ', verifikasi 2 langkah=' + (ctx.tfa || '-') + ', password sama di banyak akun=' + (ctx.reuse || '-'), 'Diagnosis: ' + verdict];
+  items.forEach(x => lines.push('- ' + x.name + (x.date ? ' (' + x.date + ')' : '') + ' => ' + x.label + '. Dalil: ' + x.dalil.join(' ')));
   if (domain) lines.push('Rating keamanan email domain ' + domain.domain + ': ' + domain.score + '/10. ' + domain.notes.join(' '));
   lines.push('Saran: ' + advice.join(' | '));
-  return { email, count: items.length, verdict, verdictLv: top, items, advice, notes, domain, text: lines.join('\n') };
+  return { email, count: items.length, verdict, verdictLv: lead ? lead.lv : 0, verdictDalil, sources, items, advice, notes: [], domain, text: lines.join('\n') };
 }
 
 const PLAT = [['instagram.com', 'Instagram'], ['facebook.com', 'Facebook'], ['fb.com', 'Facebook'], ['tiktok.com', 'TikTok'], ['twitter.com', 'X'], ['x.com', 'X']];
@@ -465,19 +515,27 @@ async function profileReport(links) {
   for (const l of links) profiles.push(await readProfile(l));
   const F = [];
   const add = (lv, t) => F.push({ lv, t });
-  profiles.forEach(p => {
+  for (const p of profiles) {
     const nm = (p.platform || 'Tautan') + (p.user ? ' (' + p.user + ')' : '');
-    if (p.error) { add(0, nm + ': ' + p.error); return; }
-    if (!p.readable) { add(0, nm + ': isi profil tidak bisa dibaca dari luar (platform meminta login atau memblokir).'); return; }
-    if (p.emails.length || p.phones.length) add(2, nm + ': ' + [].concat(p.emails, p.phones).join(', ') + ' terlihat di profil publik. Penjahat bisa memakainya untuk phishing atau menebak pemulihan akun.');
-    if (p.otherLinks.length) add(1, nm + ': profil menautkan akun atau situs lain: ' + p.otherLinks.slice(0, 4).join(', ') + '.');
-    if (p.priv === true) add(0, nm + ': akun diatur pribadi.');
-    if (p.priv === false) add(1, nm + ': akun publik, siapa pun bisa melihat isinya.');
-  });
+    if (p.error) { add(0, nm + ': ' + p.error); continue; }
+    if (!p.readable) add(0, nm + ': isi profil tidak bisa dibaca dari luar (platform meminta login atau memblokir).');
+    else {
+      if (p.emails.length || p.phones.length) add(2, nm + ': ' + [].concat(p.emails, p.phones).join(', ') + ' terlihat di profil publik. Penjahat bisa memakainya untuk phishing atau menebak pemulihan akun.');
+      if (p.otherLinks.length) add(1, nm + ': profil menautkan akun atau situs lain: ' + p.otherLinks.slice(0, 4).join(', ') + '.');
+      if (p.priv === true) add(0, nm + ': akun diatur pribadi.');
+      if (p.priv === false) add(1, nm + ': akun publik, siapa pun bisa melihat isinya.');
+    }
+    if (p.user && /^[A-Za-z0-9._-]{3,}$/.test(p.user) && !/^\d+$/.test(p.user)) {
+      const st = await stealerLookup('username', p.user);
+      if (!st.ok) add(0, nm + ': pengecekan log pencuri data gagal atau dibatasi.');
+      else if (st.stealers.length) add(3, nm + ': nama pengguna ini muncul di log pencuri data (' + st.stealers.slice(0, 2).map(s => (s.date || 'tanggal tidak diketahui') + (s.family ? ', ' + s.family : '')).join('; ') + '). Cocok berdasarkan nama pengguna saja, bisa juga orang lain yang memakai nama yang sama. Kalau akun ini milikmu, bersihkan perangkat lalu ganti password dari perangkat yang bersih.');
+      else add(0, nm + ': nama pengguna tidak ditemukan di log pencuri data.');
+    }
+  }
   const users = profiles.filter(p => p.user && !p.error).map(p => p.user.toLowerCase());
   const dup = users.filter((u, i) => users.indexOf(u) !== i);
   if (dup.length) add(1, 'Nama pengguna yang sama (' + dup[0] + ') dipakai di lebih dari satu platform. Akun-akun itu mudah dilacak satu sama lain.');
-  add(0, 'Tidak bisa diperiksa dari tautan: status verifikasi 2 langkah, email dan nomor pemulihan, dan riwayat login. Hanya pemilik akun yang melihatnya di menu keamanan aplikasinya.');
+  add(0, 'Status 2FA, email dan nomor pemulihan, serta riwayat login tidak tampil di halaman publik platform. Isi jawabannya di bagian status dan formulir supaya ikut dinilai.');
   const lines = ['Hasil membaca profil publik:'];
   profiles.forEach(p => lines.push('- ' + (p.platform || 'Tautan') + (p.user ? ' (' + p.user + ')' : '') + ': ' + (p.error || (p.readable ? 'terbaca. ' + (p.bio ? 'Isi: ' + p.bio : 'Tidak ada teks bio.') : 'tidak terbaca dari luar'))));
   lines.push('Temuan:\n' + listF(F.filter(f => f.lv > 0)));
@@ -652,7 +710,7 @@ async function handler(req, res) {
     }
     const email = raw.toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(400, 'Isi email atau nomor telepon yang valid.');
-    const rep = await emailReport(email, { changed });
+    const rep = await emailReport(email, { changed, acct: String(body.acct || ''), tfa: String(body.tfa || ''), reuse: String(body.reuse || '') });
     if (rep.error) return fail(502, rep.error);
     return ok(rep);
   }
@@ -735,7 +793,7 @@ async function handler(req, res) {
     const n = await redis.incr(rk);
     if (n === 1) await redis.expire(rk, 90000);
     if (!owner && n > 15) return fail(429, 'Batas analisa harian tercapai.');
-    const text = String(body.text || '').substring(0, 6000);
+    const text = String(body.text || '').substring(0, 12000);
     if (!text.trim()) return fail(400, 'Isi data yang ingin dianalisa.');
     const out = await groq(PROMPTS.client, [{ role: 'user', content: text }]);
     if (out.error) return fail(502, out.error);
