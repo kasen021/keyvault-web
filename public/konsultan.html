@@ -60,6 +60,7 @@ summary{cursor:pointer;font-weight:600;padding:8px 0}
 .aiMsg.u{background:#e7eaff;margin-left:12%}
 @media (prefers-reduced-motion:reduce){.neb,.stars{animation:none}}
 </style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 </head>
 <body>
 <div class="sky"><div class="stars"></div><div class="neb n1"></div><div class="neb n2"></div><div class="neb n3"></div></div>
@@ -525,7 +526,8 @@ const ER = {};
 let GM = { after: 0 };
 
 function emailBlock(p) {
-  return '<div class="item"><b>Analisa email atau nomor telepon</b><p class="dim">Cek kebocoran, apakah datanya masih bisa dipakai penyerang, dan rating keamanan email domainnya. Passwordmu tidak perlu diketahui. Nomor telepon butuh kunci Have I Been Pwned yang berbayar. Nama lengkap tidak tersedia karena database kebocoran tidak bisa dicari dari nama.</p><input id="' + p + 'xEmail" placeholder="Email atau nomor telepon" autocomplete="off"><select id="' + p + 'xChg"><option value="">Sudah ganti password setelah kebocoran?</option><option value="ya">Ya, sudah diganti</option><option value="tidak">Belum diganti</option></select><button class="pri" onclick="emailRun(\'' + p + '\')">Analisa</button><div id="' + p + 'xOut"></div></div>';
+  const ph = !!(ST && ST.hibp);
+  return '<div class="item"><b>Analisa ' + (ph ? 'email atau nomor telepon' : 'email') + '</b><p class="dim">Cek kebocoran, apakah datanya masih bisa dipakai penyerang, dan rating keamanan email domainnya. Passwordmu tidak perlu diketahui.</p><input id="' + p + 'xEmail" placeholder="' + (ph ? 'Email atau nomor telepon' : 'Alamat email') + '" autocomplete="off"><select id="' + p + 'xChg"><option value="">Sudah ganti password setelah kebocoran?</option><option value="ya">Ya, sudah diganti</option><option value="tidak">Belum diganti</option></select><button class="pri" onclick="emailRun(\'' + p + '\')">Analisa</button><div id="' + p + 'xOut"></div></div>';
 }
 
 const PR = {};
@@ -630,7 +632,144 @@ async function groupSend(id) {
   $('gWait').textContent = '';
 }
 
-const CLIENT_AI = emailBlock('c') + profileBlock('c') + '<div class="item"><details><summary>Isi manual jika tautan tidak terbaca</summary><p class="dim">Buka menu keamanan di tiap akun, lihat jawabannya, lalu isi di sini. Isian akun hanya diproses di perangkatmu.</p>' + formHtml('c') + '<button class="pri" onclick="clientCheck()">Periksa</button></details><div id="ckOut"></div></div>' +
+let EX = null;
+
+function exportBlock() {
+  return '<div class="item"><b>Periksa dari data akunmu sendiri</b><p class="dim">Ini cara paling akurat. Instagram dan Facebook menyediakan unduhan data akun untuk pemiliknya, termasuk riwayat login. Minta unduhan berformat JSON yang hanya berisi informasi keamanan dan login, dengan rentang Semua waktu. Nama menu bisa berbeda tiap versi aplikasi, biasanya ada di Pusat Akun lalu Unduh informasi. Setelah jadi, pilih file ZIP atau JSON-nya di sini. Berkas dibaca di perangkatmu saja, tidak dikirim ke server dan tidak ke AI.</p><input id="exFile" type="file" accept=".zip,.json,application/zip,application/json" multiple><button class="pri" onclick="exportRun()">Analisa berkas</button><div id="exOut"></div></div>';
+}
+
+async function readFiles(files) {
+  const out = [];
+  let size = 0;
+  for (const f of files) {
+    if (/\.zip$/i.test(f.name)) {
+      if (typeof JSZip === 'undefined') throw new Error('zip');
+      const z = await JSZip.loadAsync(f);
+      const names = Object.keys(z.files).filter(n => /\.json$/i.test(n) && !z.files[n].dir && /login|security|session|activity|two_factor|2fa|account_history|logged/i.test(n));
+      for (const n of names.slice(0, 40)) {
+        const t = await z.files[n].async('string');
+        size += t.length;
+        if (size > 40000000) break;
+        out.push({ name: n, text: t });
+      }
+    } else if (/\.json$/i.test(f.name)) {
+      out.push({ name: f.name, text: await f.text() });
+    }
+  }
+  return out;
+}
+
+function tsOf(v) {
+  if (v === undefined || v === null || v === '') return 0;
+  if (typeof v === 'number') return v > 1e12 ? v : v * 1000;
+  const n = Number(v);
+  if (!isNaN(n) && n > 0) return n > 1e12 ? n : n * 1000;
+  const d = Date.parse(v);
+  return isNaN(d) ? 0 : d;
+}
+
+function eventOf(o) {
+  let ip = o.ip_address || o.ip || o.IP || '';
+  let ua = o.user_agent || o.useragent || '';
+  let ts = tsOf(o.timestamp || o.time || o.created_timestamp || o.date);
+  const sm = o.string_map_data;
+  if (sm && typeof sm === 'object') {
+    const g = k => (sm[k] && (sm[k].value !== undefined ? sm[k].value : sm[k].timestamp)) || '';
+    ip = ip || g('IP Address');
+    ua = ua || g('User Agent');
+    ts = ts || tsOf(g('Time') || g('Timestamp'));
+  }
+  if (typeof ip !== 'string' || (!ip && !ua)) return null;
+  return { ip, ua: typeof ua === 'string' ? ua : '', ts, city: o.city || '', region: o.region || '', country: o.country || '' };
+}
+
+function collectEv(o, out) {
+  if (Array.isArray(o)) { o.forEach(x => collectEv(x, out)); return; }
+  if (o && typeof o === 'object') {
+    const e = eventOf(o);
+    if (e) out.push(e);
+    Object.keys(o).forEach(k => collectEv(o[k], out));
+  }
+}
+
+function deviceOf(ua) {
+  if (!ua) return 'tidak diketahui';
+  const os = /Android/i.test(ua) ? 'Android' : /iPhone|iPad|iOS/i.test(ua) ? 'iOS' : /Windows/i.test(ua) ? 'Windows' : /Mac OS|Macintosh/i.test(ua) ? 'Mac' : /Linux/i.test(ua) ? 'Linux' : 'Lainnya';
+  const br = /Instagram/i.test(ua) ? 'aplikasi Instagram' : /FBAN|FBAV|Facebook/i.test(ua) ? 'aplikasi Facebook' : /Edg/i.test(ua) ? 'Edge' : /Firefox/i.test(ua) ? 'Firefox' : /Chrome|CriOS/i.test(ua) ? 'Chrome' : /Safari/i.test(ua) ? 'Safari' : 'peramban lain';
+  return os + ' · ' + br;
+}
+
+function analyzeExport(files) {
+  const ev = [];
+  const twofa = [];
+  files.forEach(f => {
+    if (/two[_ -]?factor|2fa/i.test(f.name)) twofa.push(f.name.split('/').pop());
+    let j;
+    try { j = JSON.parse(f.text); } catch (e) { return; }
+    collectEv(j, ev);
+  });
+  const evs = ev.filter(e => e.ts > 0).sort((a, b) => a.ts - b.ts);
+  if (!evs.length) return { none: true, twofa, scanned: files.map(f => f.name.split('/').pop()) };
+  const last = evs[evs.length - 1].ts;
+  const cut = last - 86400000;
+  const early = evs.filter(e => e.ts < cut);
+  const recent = evs.filter(e => e.ts >= cut);
+  const seenIp = new Set(early.map(e => e.ip).filter(Boolean));
+  const seenDev = new Set(early.map(e => deviceOf(e.ua)));
+  const byIp = {};
+  recent.forEach(e => {
+    const k = e.ip || '-';
+    if (!byIp[k]) byIp[k] = { devs: new Set(), place: '' };
+    byIp[k].devs.add(deviceOf(e.ua));
+    byIp[k].place = [e.city, e.region, e.country].filter(Boolean).join(', ');
+  });
+  const F = [];
+  let newIps = 0, newDevs = 0;
+  Object.keys(byIp).forEach(ip => {
+    const r = byIp[ip];
+    const devs = Array.from(r.devs);
+    const newIp = ip !== '-' && early.length > 0 && !seenIp.has(ip);
+    const newDev = early.length > 0 && devs.some(d => !seenDev.has(d));
+    if (newIp) newIps++;
+    if (newDev) newDevs++;
+    const where = ip + (r.place ? ' (' + r.place + ')' : '');
+    if (newIp && newDev) F.push({ lv: 3, t: 'Login dari ' + where + ' memakai ' + devs.join(', ') + ' belum pernah muncul sebelum 24 jam terakhir. Kalau bukan kamu, keluarkan semua sesi dan ganti password.' });
+    else if (newIp) F.push({ lv: 2, t: 'IP baru ' + where + ' dalam 24 jam terakhir. Bisa karena pindah jaringan, cek apakah itu kamu.' });
+    else if (newDev) F.push({ lv: 2, t: 'Perangkat baru ' + devs.filter(d => !seenDev.has(d)).join(', ') + ' dari ' + where + ' dalam 24 jam terakhir. Cek apakah itu perangkatmu.' });
+  });
+  const cs = Array.from(new Set(recent.map(e => e.country).filter(Boolean)));
+  if (cs.length > 1) F.push({ lv: 3, t: 'Login dari ' + cs.length + ' negara berbeda dalam 24 jam terakhir: ' + cs.join(', ') + '.' });
+  if (!early.length) F.push({ lv: 0, t: 'Berkas hanya memuat 24 jam terakhir sehingga tidak ada pembanding. Minta unduhan dengan rentang Semua waktu.' });
+  F.sort((a, b) => b.lv - a.lv);
+  const devAll = {};
+  evs.forEach(e => { const d = deviceOf(e.ua); devAll[d] = (devAll[d] || 0) + 1; });
+  const fmt = t => new Date(t).toLocaleString('id-ID');
+  const sum = ['Catatan login: ' + evs.length + ' (' + fmt(evs[0].ts) + ' sampai ' + fmt(last) + ')', 'Dalam 24 jam sebelum catatan terakhir: ' + recent.length + ' login dari ' + Object.keys(byIp).length + ' alamat IP', 'Perangkat yang pernah login: ' + Object.keys(devAll).map(d => d + ' (' + devAll[d] + ')').join(', ')];
+  const ai = ['Jumlah catatan login: ' + evs.length, 'Login 24 jam terakhir: ' + recent.length, 'IP baru: ' + newIps, 'Perangkat baru: ' + newDevs, 'Negara berbeda: ' + cs.length].join('. ');
+  return { F, sum, twofa, ai };
+}
+
+async function exportRun() {
+  const out = $('exOut');
+  const fs = $('exFile').files;
+  if (!fs.length) { out.innerHTML = '<p class="bad">Pilih berkas unduhan dulu.</p>'; return; }
+  out.innerHTML = '<p class="dim">Membaca berkas di perangkatmu…</p>';
+  let files;
+  try { files = await readFiles(fs); } catch (e) { out.innerHTML = '<p class="bad">Berkas tidak bisa dibaca. Pastikan formatnya ZIP atau JSON dan ukurannya tidak terlalu besar.</p>'; return; }
+  const r = analyzeExport(files);
+  const lv = ['Info', 'Rendah', 'Sedang', 'Tinggi'];
+  const tf = r.twofa && r.twofa.length ? '<div class="item"><b>2FA</b><br>Berkas terkait 2FA ditemukan: ' + esc(r.twofa.join(', ')) + '. Isinya tidak saya tafsirkan, buka langsung untuk melihat statusnya.</div>' : '<div class="item"><b>2FA</b><br>Status 2FA tidak ada di berkas ini. Lihat langsung di menu keamanan akunmu.</div>';
+  if (r.none) {
+    EX = null;
+    out.innerHTML = '<p class="bad">Tidak ada catatan login yang dikenali di berkas ini.</p><p class="dim">Berkas yang dibaca: ' + esc(r.scanned.join(', ') || '-') + '. Saat meminta unduhan, pastikan memilih informasi keamanan dan login, format JSON.</p>' + tf;
+    return;
+  }
+  EX = { text: r.ai };
+  out.innerHTML = '<p class="ok">Dianalisa di perangkatmu. Tidak ada yang dikirim ke server.</p>' + r.sum.map(s => '<div class="dim">' + esc(s) + '</div>').join('') +
+    (r.F.length ? r.F.map(f => '<div class="item"><b>' + lv[f.lv] + '</b><br>' + esc(f.t) + '</div>').join('') : '<p class="dim">Tidak ada IP atau perangkat baru dibanding riwayat sebelumnya. Ini bukan jaminan aman.</p>') + tf;
+}
+
+const CLIENT_AI = emailBlock('c') + exportBlock() + profileBlock('c') + '<div class="item"><details><summary>Isi manual jika tautan tidak terbaca</summary><p class="dim">Buka menu keamanan di tiap akun, lihat jawabannya, lalu isi di sini. Isian akun hanya diproses di perangkatmu.</p>' + formHtml('c') + '<button class="pri" onclick="clientCheck()">Periksa</button></details><div id="ckOut"></div></div>' +
   '<div class="item"><b>Tanya AI</b><p class="dim">Tulis catatan atau pertanyaan tentang akunmu. Jangan tulis password. Teks dikirim ke AI untuk dianalisa dan tidak disimpan di server kami.</p><label class="dim"><input type="checkbox" id="caUse" checked style="width:auto;min-height:0"> Sertakan hasil pemeriksaan di atas</label><textarea id="caIn" rows="3" placeholder="Pertanyaan atau catatan"></textarea><button class="pri" onclick="clientAi()">Kirim ke AI</button><div id="caOut" class="item" style="white-space:pre-wrap"></div></div>';
 
 async function clientCheck() {
@@ -644,6 +783,7 @@ async function clientCheck() {
 async function clientAi() {
   let text = $('caIn').value.trim();
   if ($('caUse').checked && CK && CK.res.answered > 0) text = 'Hasil pemeriksaan:\n' + (CK.res.F.length ? findingsText(CK.res) : 'Tidak ada temuan dari data yang diisi.') + '\nSkor: ' + CK.res.score + '/100' + (text ? '\n\nCatatan klien:\n' + text : '');
+  if ($('caUse').checked && EX) text = 'Ringkasan data unggahan: ' + EX.text + (text ? '\n\n' + text : '');
   if (!text.trim()) { $('caOut').textContent = 'Isi catatan atau jalankan pemeriksaan dulu.'; return; }
   $('caOut').textContent = 'Menganalisa…';
   const r = await K('client_ai', { text });

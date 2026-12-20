@@ -487,7 +487,7 @@ async function profileReport(links) {
 
 async function phoneReport(raw, changed) {
   const key = process.env.HIBP_KEY;
-  if (!key) return { error: 'Cek nomor telepon butuh kunci Have I Been Pwned (berbayar) dan belum dipasang. Cek email tetap berjalan tanpa kunci.' };
+  if (!key) return { error: 'Cek nomor telepon belum tersedia.' };
   let d = raw.replace(/[^\d+]/g, '');
   if (d.startsWith('00')) d = '+' + d.substring(2);
   else if (d.startsWith('0')) d = '+62' + d.substring(1);
