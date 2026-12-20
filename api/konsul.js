@@ -326,7 +326,7 @@ async function analytics(email) {
   if (!r.ok) return { error: 'Layanan pengecekan menolak permintaan (' + r.status + ').' };
   const j = await r.json().catch(() => null);
   const det = j && j.ExposedBreaches && Array.isArray(j.ExposedBreaches.breaches_details) ? j.ExposedBreaches.breaches_details : [];
-  return { breaches: det.map(b => ({ name: String(b.breach || b.breach_id || b.name || '?'), date: String(b.xposed_date || b.breached_date || ''), pw: String(b.password_risk || 'unknown').toLowerCase(), data: String(b.xposed_data || '').split(';').map(s => s.trim()).filter(Boolean), records: Number(b.xposed_records) || 0 })) };
+  return { breaches: det.map(b => ({ name: String(b.breach || b.breach_id || b.name || '?'), date: String(b.xposed_date || b.breached_date || ''), pw: String(b.password_risk || 'unknown').toLowerCase(), data: String(b.xposed_data || '').split(';').map(s => s.trim()).filter(Boolean), records: Number(b.xposed_records) || 0, domain: String(b.domain || ''), industry: String(b.industry || ''), details: String(b.details || '').substring(0, 400) })) };
 }
 
 const PWL = { plaintext: 'Password tersimpan terbuka (tanpa sandi)', easytocrack: 'Password disandikan lemah, mudah dipecahkan', hardtocrack: 'Password disandikan kuat, sulit dipecahkan', unknown: 'Cara penyimpanan password tidak diketahui' };
@@ -354,7 +354,7 @@ function judgeBreach(b, changed) {
     lv = 2;
     reuse = 'Tidak bisa dipakai masuk akun, tapi bisa dipakai untuk menyamar atau menipu karena ' + pers.slice(0, 4).join(', ') + ' ikut bocor.';
   }
-  return { name: b.name, date: b.date, records: b.records, hasPw, pwLabel: hasPw ? (PWL[b.pw] || PWL.unknown) : 'Password tidak ikut bocor', ip, data: b.data, lv, reuse };
+  return { name: b.name, date: b.date, records: b.records, domain: b.domain || '', industry: b.industry || '', details: b.details || '', hasPw, pwLabel: hasPw ? (PWL[b.pw] || PWL.unknown) : 'Password tidak ikut bocor', ip, data: b.data, lv, reuse };
 }
 
 async function emailReport(email, ctx) {
@@ -603,7 +603,7 @@ async function handler(req, res) {
       const o = await jget('konsul:order:' + id, null);
       if (o) out.push(shape(o, false));
     }
-    const unlocked = await entitled(me, 'aktivitas');
+    const unlocked = owner || (await entitled(me, 'aktivitas'));
     return ok({ orders: out, aktivitas: unlocked });
   }
 
@@ -730,11 +730,11 @@ async function handler(req, res) {
   }
 
   if (act === 'client_ai') {
-    if (!(await entitled(me, 'aktivitas'))) return fail(403, 'Layanan Aktivitas Baru belum aktif.');
+    if (!owner && !(await entitled(me, 'aktivitas'))) return fail(403, 'Layanan Aktivitas Baru belum aktif.');
     const rk = 'cairl:' + me + ':' + new Date().toISOString().substring(0, 10);
     const n = await redis.incr(rk);
     if (n === 1) await redis.expire(rk, 90000);
-    if (n > 15) return fail(429, 'Batas analisa harian tercapai.');
+    if (!owner && n > 15) return fail(429, 'Batas analisa harian tercapai.');
     const text = String(body.text || '').substring(0, 6000);
     if (!text.trim()) return fail(400, 'Isi data yang ingin dianalisa.');
     const out = await groq(PROMPTS.client, [{ role: 'user', content: text }]);

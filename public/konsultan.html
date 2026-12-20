@@ -330,7 +330,7 @@ function paneAi() {
   const thread = AI.peer ? '<label class="dim"><input type="checkbox" id="aiThread" checked style="width:auto;min-height:0"> Sertakan percakapan ini sebagai konteks</label>' : '';
   let body = '', btns = '', ph = 'Catatan tambahan (opsional)';
   if (t === 'aktivitas') {
-    body = complaintBlock('o') + emailBlock('o') + profileBlock('o') + '<details><summary>Isi manual jika tautan tidak terbaca</summary><p class="dim">Isi dari menu keamanan akun. Yang kosong dilewati.</p>' + formHtml('o') + '</details>' + '<textarea id="fBio" rows="2" placeholder="Bio atau profil publik yang terlihat (opsional, salin)"></textarea><div id="oRes"></div>';
+    body = emailBlock('o') + profileBlock('o') + formBlock('o') + complaintBlock('o') + '<textarea id="fBio" rows="2" placeholder="Bio atau profil publik yang terlihat (opsional, salin)"></textarea><div id="oRes"></div>';
     btns = '<button onclick="ownerCheck()">Periksa</button><button class="pri" onclick="ownerCompose()">Susun balasan (AI)</button>';
   } else if (t === 'gosip') {
     body = '<input id="gN" inputmode="numeric" placeholder="Perkiraan jumlah anggota"><input id="gA" inputmode="numeric" placeholder="Persen anggota aktif bersamaan" value="30"><input id="gR" inputmode="numeric" placeholder="Pesan per menit yang masih nyaman dibaca" value="20"><div id="gOut"></div>';
@@ -366,7 +366,7 @@ const OPT = (v, l) => '<option value="' + v + '">' + l + '</option>';
 function formHtml(p) {
   return '' +
     '<select id="' + p + 'Reuse">' + OPT('', 'Password dipakai di banyak akun?') + OPT('ya', 'Ya, sama di beberapa akun') + OPT('tidak', 'Tidak, berbeda tiap akun') + '</select>' +
-    PLATS.map(pl => '<details><summary>' + pl[1] + '</summary>' +
+    PLATS.map((pl, i) => '<details' + (i === 0 ? ' open' : '') + '><summary>' + pl[1] + '</summary>' +
       '<input id="' + p + pl[0] + 'U" placeholder="Nama pengguna atau tautan" autocomplete="off">' +
       '<select id="' + p + pl[0] + 'T">' + OPT('', 'Verifikasi 2 langkah') + OPT('tidak', 'Mati') + OPT('sms', 'Lewat SMS') + OPT('app', 'Aplikasi autentikator') + OPT('kunci', 'Kunci keamanan') + '</select>' +
       '<select id="' + p + pl[0] + 'E">' + OPT('', 'Email pemulihan') + OPT('sama', 'Sama dengan email login') + OPT('lain', 'Email lain') + OPT('tidak', 'Tidak ada') + '</select>' +
@@ -558,11 +558,32 @@ async function profileCompose() {
   await aiCall(r.text + (note ? '\n\nCatatan:\n' + note : ''), 'Susun balasan dari profil: ' + r.profiles.map(x => x.platform).join(', '), {});
 }
 
+const CLS = {
+  'email addresses': ['Alamat email', 'Dipakai untuk spam dan phishing.'],
+  'names': ['Nama', 'Dipakai untuk menyamar atau menipu dengan menyebut namamu.'],
+  'usernames': ['Nama pengguna', 'Memudahkan pelacakan akun-akunmu di tempat lain.'],
+  'dates of birth': ['Tanggal lahir', 'Biasa dipakai untuk lolos verifikasi identitas. Cek di akun layanan itu apakah tanggal lahir yang kamu isi adalah yang asli.'],
+  'geographic locations': ['Lokasi (kota, wilayah, atau negara)', 'Isinya tidak ditampilkan oleh sumber mana pun. Cek di akun layanan itu lokasi yang kamu isi.'],
+  'genders': ['Jenis kelamin', 'Risiko kecil, hanya melengkapi profilmu.'],
+  'phone numbers': ['Nomor telepon', 'Dipakai untuk SMS dan telepon penipuan.'],
+  'physical addresses': ['Alamat rumah', 'Risiko tinggi: bisa dipakai untuk mendatangi atau mengirim paket penipuan.'],
+  'ip addresses': ['Alamat IP', 'Memberi petunjuk lokasi kasar dan penyedia internetmu.'],
+  'passwords': ['Password', 'Lihat keterangan penyimpanan password di atas.'],
+  'social media profiles': ['Profil media sosial', 'Memudahkan orang menghubungkan akun-akunmu.'],
+  'credit cards': ['Kartu kredit', 'Risiko sangat tinggi. Hubungi bank dan ganti kartu.']
+};
+
+function clsRow(c) {
+  const m = CLS[String(c).toLowerCase()];
+  return m ? '<li><b>' + m[0] + '</b>: ' + m[1] + '</li>' : '<li><b>' + esc(c) + '</b></li>';
+}
+
 function emailHtml(r) {
   const col = r.verdictLv >= 3 ? 'bad' : r.verdictLv === 2 ? 'dim' : 'ok';
   let h = '<p><b>Bisa dipakai lagi?</b><br><span class="' + col + '">' + esc(r.verdict) + '</span></p>';
-  h += r.items.length ? r.items.map(x => '<div class="item"><b>' + esc(x.name) + '</b>' + (x.date ? ' · ' + esc(x.date) : '') + '<br>' + esc(x.pwLabel) + '<br>Alamat IP bocor: ' + (x.ip ? '<b class="bad">Ya</b>' : 'Tidak') + '<br><span class="dim">Data: ' + esc(x.data.join(', ') || '-') + '</span><br>' + esc(x.reuse) + '</div>').join('') : '<p class="ok">Tidak ditemukan di data kebocoran yang diketahui.</p>';
-  if (r.notes && r.notes.length) h += '<div class="item"><b>Nama dan nomor telepon</b><br>' + r.notes.map(n => esc(n)).join('<br>') + '</div>';
+  if (r.items.length) h += '<p class="dim">Layanan pengecekan hanya memberi tahu jenis data yang bocor, bukan isinya. Isi seperti tanggal lahir dan lokasi tidak bisa ditampilkan oleh sumber mana pun, jadi cek langsung di akun layanan yang bocor itu.</p>';
+  h += r.items.length ? r.items.map(x => '<div class="item"><b>' + esc(x.name) + '</b>' + (x.date ? ' · ' + esc(x.date) : '') + (x.domain ? ' · ' + esc(x.domain) : '') + (x.industry ? ' · ' + esc(x.industry) : '') + (x.records ? ' · ' + Number(x.records).toLocaleString('id-ID') + ' akun terdampak' : '') + '<br>' + esc(x.pwLabel) + '<br>Alamat IP bocor: ' + (x.ip ? '<b class="bad">Ya</b>' : 'Tidak') + '<ul style="margin:6px 0 6px 18px;padding:0">' + x.data.map(clsRow).join('') + '</ul>' + (x.details ? '<span class="dim">Keterangan dari sumber: ' + esc(x.details) + '</span><br>' : '') + esc(x.reuse) + '</div>').join('') : '<p class="ok">Tidak ditemukan di data kebocoran yang diketahui.</p>';
+  if (r.notes && r.notes.length) h += '<div class="item"><b>Catatan</b><br>' + r.notes.map(n => esc(n)).join('<br>') + '</div>';
   if (r.domain) h += '<div class="item"><b>Rating keamanan email domain: ' + r.domain.score + '/10</b> · ' + esc(r.domain.domain) + (r.domain.provider ? ' (' + esc(r.domain.provider) + ')' : '') + '<br>' + r.domain.notes.map(n => esc(n)).join('<br>') + '</div>';
   h += '<div class="item"><b>Saran</b><br>' + r.advice.map((a, i) => (i + 1) + '. ' + esc(a)).join('<br>') + '</div>';
   return h;
@@ -633,8 +654,17 @@ async function groupSend(id) {
 
 let EX = null;
 
+function formBlock(p) {
+  return '<div class="item"><b>Formulir keamanan akun</b><p class="dim">Isi dari menu keamanan akun. Yang kosong dilewati. Tempel tautan profil di kolom nama pengguna, namanya diambil otomatis.</p>' + formHtml(p) + '<div id="' + p + 'frmOut"></div></div>';
+}
+
 function complaintBlock(p) {
-  return '<div class="item"><b>Keluhan</b><p class="dim">' + (p === 'o' ? 'Tulis keluhan klien dengan kata-katanya sendiri: apa yang terjadi, di platform mana, sejak kapan.' : 'Ceritakan apa yang kamu alami: apa yang terjadi, di platform mana, sejak kapan.') + ' Lalu isi email, tautan profil, atau formulir di bawah bila ada. Tombol ini menjalankan semua yang terisi dan AI menyusun jawabannya. Hanya periksa akun milik klien atau milik orang yang mengizinkannya.</p><textarea id="' + p + 'Cmp" rows="4" placeholder="Contoh: Sejak kemarin saya dapat email reset password Instagram yang tidak saya minta, lalu ada notifikasi login dari perangkat lain"></textarea><button class="pri" onclick="allRun(\'' + p + '\')">Analisa semua dan susun jawaban</button><div id="' + p + 'allOut"></div></div>';
+  return '<div class="item"><b>Keluh kesah</b><p class="dim">' + (p === 'o' ? 'Tulis keluhan klien dengan kata-katanya sendiri: apa yang terjadi, di platform mana, sejak kapan.' : 'Ceritakan apa yang kamu alami: apa yang terjadi, di platform mana, sejak kapan.') + ' Tombol di bawah menjalankan semua yang terisi di atas, lalu AI menyusun jawabannya. Hanya periksa akun milik klien atau milik orang yang mengizinkannya.</p><textarea id="' + p + 'Cmp" rows="4" placeholder="Contoh: Sejak kemarin saya dapat email reset password Instagram yang tidak saya minta, lalu ada notifikasi login dari perangkat lain"></textarea><button class="pri" onclick="allRun(\'' + p + '\')">Analisa semua dan susun jawaban</button><button onclick="frmRun(\'' + p + '\')">Periksa formulir saja</button><div id="' + p + 'allOut"></div></div>';
+}
+
+function frmRun(p) {
+  const x = analyze(readForm(p), null);
+  $(p + 'frmOut').innerHTML = resultHtml(x, '');
 }
 
 async function allRun(p) {
@@ -644,36 +674,38 @@ async function allRun(p) {
   const links = $(p + 'pLinks') ? $(p + 'pLinks').value.trim() : '';
   const d = readForm(p);
   const hasForm = d.acc.length > 0 || !!d.reuse;
-  if (!cmp && !em && !links && !hasForm) { out.innerHTML = '<p class="bad">Isi keluhan, email, tautan profil, atau formulir.</p>'; return; }
+  if (!cmp && !em && !links && !hasForm) { out.innerHTML = '<p class="bad">Isi formulir, email, tautan profil, atau keluh kesah.</p>'; return; }
   out.innerHTML = '<p class="dim">Menganalisa…</p>';
   const parts = [];
+  let html = '';
   if (cmp) parts.push('Keluhan:\n' + cmp);
+  if (hasForm) {
+    const x = analyze(d, null);
+    html += '<h3>Hasil formulir</h3>' + resultHtml(x, '');
+    if (x.answered) parts.push('Jawaban formulir keamanan:\n' + (x.F.length ? findingsText(x) : 'Tidak ada temuan dari jawaban yang diisi.') + '\nSkor: ' + x.score + '/100');
+  }
   if (em) {
     const r = await K('email_report', { email: em, changed: $(p + 'xChg') ? $(p + 'xChg').value : '' });
-    if (r.success) { ER[p] = r; parts.push('Hasil cek kebocoran:\n' + r.text); }
-    else parts.push('Cek kebocoran gagal: ' + r.error);
+    if (r.success) { ER[p] = r; html += '<h3>Hasil cek kebocoran</h3>' + emailHtml(r); parts.push('Hasil cek kebocoran:\n' + r.text); }
+    else { html += '<p class="bad">Cek kebocoran gagal: ' + esc(r.error) + '</p>'; parts.push('Cek kebocoran gagal: ' + r.error); }
   }
   if (links) {
     const r = await K('profile_report', { links });
-    if (r.success) { PR[p] = r; parts.push(r.text); }
-    else parts.push('Pembacaan profil gagal: ' + r.error);
-  }
-  if (hasForm) {
-    const x = analyze(d, null);
-    if (x.answered) parts.push('Jawaban formulir keamanan:\n' + (x.F.length ? findingsText(x) : 'Tidak ada temuan dari jawaban yang diisi.') + '\nSkor: ' + x.score + '/100');
+    if (r.success) { PR[p] = r; html += '<h3>Hasil membaca profil</h3>' + profileHtml(r); parts.push(r.text); }
+    else { html += '<p class="bad">Pembacaan profil gagal: ' + esc(r.error) + '</p>'; parts.push('Pembacaan profil gagal: ' + r.error); }
   }
   const text = parts.join('\n\n');
   if (p === 'o') {
-    out.innerHTML = '';
-    await aiCall(text, 'Jawaban untuk keluhan' + (em ? ', ' + em : ''), {});
+    out.innerHTML = html;
+    await aiCall(text, 'Jawaban untuk keluh kesah' + (em ? ', ' + em : ''), {});
     return;
   }
+  out.innerHTML = html + '<p class="dim">Menyusun jawaban…</p>';
   const r = await K('client_ai', { text });
-  out.innerHTML = r.success ? '<div class="aiMsg" style="white-space:pre-wrap">' + esc(r.text) + '</div>' : '<p class="bad">' + esc(r.error) + '</p>';
+  out.innerHTML = html + '<h3>Jawaban</h3>' + (r.success ? '<div class="aiMsg" style="white-space:pre-wrap">' + esc(r.text) + '</div>' : '<p class="bad">' + esc(r.error) + '</p>');
 }
 
-const CLIENT_AI = complaintBlock('c') + emailBlock('c') + profileBlock('c') + '<div class="item"><details><summary>Isi manual jika tautan tidak terbaca</summary><p class="dim">Buka menu keamanan di tiap akun, lihat jawabannya, lalu isi di sini. Isian akun hanya diproses di perangkatmu.</p>' + formHtml('c') + '<button class="pri" onclick="clientCheck()">Periksa</button></details><div id="ckOut"></div></div>' +
-  '<div class="item"><b>Tanya AI</b><p class="dim">Tulis catatan atau pertanyaan tentang akunmu. Jangan tulis password. Teks dikirim ke AI untuk dianalisa dan tidak disimpan di server kami.</p><label class="dim"><input type="checkbox" id="caUse" checked style="width:auto;min-height:0"> Sertakan hasil pemeriksaan di atas</label><textarea id="caIn" rows="3" placeholder="Pertanyaan atau catatan"></textarea><button class="pri" onclick="clientAi()">Kirim ke AI</button><div id="caOut" class="item" style="white-space:pre-wrap"></div></div>';
+const CLIENT_AI = emailBlock('c') + profileBlock('c') + formBlock('c') + complaintBlock('c');
 
 async function clientCheck() {
   const x = await runCheck('c', 'ckOut');
