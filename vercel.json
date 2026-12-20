@@ -13,6 +13,10 @@
   ],
   "routes": [
     {
+      "src": "/zxcvbn.js",
+      "dest": "/public/zxcvbn.js"
+    },
+    {
       "src": "/api/akun",
       "dest": "/api/akun.js"
     },

@@ -667,8 +667,78 @@ function aktBlock(p) {
     sel('xReuse', 'Password sama dipakai di akun lain?', [['ya', 'Ya'], ['tidak', 'Tidak'], ['tahu', 'Tidak tahu']]) +
     '<textarea id="' + p + 'pLinks" rows="2" placeholder="Tautan profil Instagram, Facebook, TikTok, atau X (satu per baris)"></textarea>' +
     '<details><summary>Status 2FA dan pemulihan tiap akun sosial</summary><p class="dim">Tidak tampil di halaman publik platform, jadi isi dari menu keamanan akunnya.</p>' + formHtml(p) + '</details>' +
+    '<details><summary>Uji kekuatan password (dihitung di perangkatmu)</summary><p class="dim">Password dan data pribadi di sini dihitung di perangkat ini saja dan tidak dikirim ke server maupun AI. Yang dikirim hanya ringkasan angka. Data pribadi dipakai seperti penyerang yang memprofilmu: kalau passwordmu mengandung nama, tanggal lahir, atau nomor telepon, ia lebih cepat jatuh.</p><input id="' + p + 'pw" type="password" autocomplete="new-password" placeholder="Password yang ingin diuji"><input id="' + p + 'pwName" placeholder="Nama lengkap (opsional)" autocomplete="off"><input id="' + p + 'pwDob" placeholder="Tanggal lahir, misalnya 17081995 (opsional)" inputmode="numeric" autocomplete="off"><input id="' + p + 'pwTel" placeholder="Nomor telepon (opsional)" inputmode="tel" autocomplete="off"><input id="' + p + 'pwEtc" placeholder="Kata lain: nama panggilan, pasangan, hewan, kota (opsional)" autocomplete="off"></details>' +
     '<textarea id="' + p + 'Cmp" rows="4" placeholder="Keluh kesah dengan kata-kata sendiri: apa yang terjadi, di mana, sejak kapan"></textarea>' +
     '<button class="pri" onclick="allRun(\'' + p + '\')">Analisa semua</button><div id="' + p + 'allOut"></div></div>';
+}
+
+function loadZx() {
+  if (window.zxcvbn) return Promise.resolve();
+  return new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = '/zxcvbn.js';
+    s.onload = res;
+    s.onerror = () => rej(new Error('zxcvbn'));
+    document.head.appendChild(s);
+  });
+}
+
+function humanT(s) {
+  if (s < 1) return 'kurang dari 1 detik';
+  if (s < 60) return Math.round(s) + ' detik';
+  if (s < 3600) return Math.round(s / 60) + ' menit';
+  if (s < 86400) return Math.round(s / 3600) + ' jam';
+  if (s < 31536000) return Math.round(s / 86400) + ' hari';
+  const y = s / 31536000;
+  return y < 1000 ? Math.round(y) + ' tahun' : 'lebih dari 1.000 tahun';
+}
+
+async function pwnedCount(pw) {
+  const buf = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(pw));
+  const hx = Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+  const r = await fetch('https://api.pwnedpasswords.com/range/' + hx.substring(0, 5)).catch(() => null);
+  if (!r || !r.ok) return null;
+  const t = await r.text();
+  const line = t.split('\n').find(l => l.startsWith(hx.substring(5)));
+  return line ? Number(line.split(':')[1]) : 0;
+}
+
+const PAT = { dictionary: 'kata umum', spatial: 'pola keyboard', repeat: 'pengulangan', sequence: 'urutan', regex: 'tahun atau pola umum', date: 'tanggal', bruteforce: 'karakter acak' };
+
+async function pwTest(p, pw) {
+  try { await loadZx(); } catch (e) { return { html: '<p class="bad">Pustaka uji password gagal dimuat.</p>', text: '' }; }
+  const v = id => ($(p + id) ? $(p + id).value.trim() : '');
+  const ui = [];
+  const name = v('pwName');
+  if (name) { ui.push(name.toLowerCase()); name.split(/\s+/).forEach(x => { if (x.length > 1) ui.push(x.toLowerCase()); }); }
+  const dob = v('pwDob').replace(/\D/g, '');
+  if (dob.length >= 4) {
+    ui.push(dob);
+    if (dob.length === 8) ui.push(dob.substring(0, 2), dob.substring(2, 4), dob.substring(4, 8), dob.substring(0, 4));
+  }
+  const tel = v('pwTel').replace(/\D/g, '');
+  if (tel.length >= 4) ui.push(tel, tel.slice(-4), tel.slice(-6));
+  v('pwEtc').split(/[,\s]+/).filter(Boolean).forEach(x => ui.push(x.toLowerCase()));
+  const r = window.zxcvbn(pw, ui);
+  const bits = Math.log2(Math.max(1, r.guesses));
+  const pwn = await pwnedCount(pw);
+  const fast = r.crack_times_seconds.offline_fast_hashing_1e10_per_second;
+  const slow = r.crack_times_seconds.offline_slow_hashing_1e4_per_second;
+  const personal = r.sequence.some(m => m.dictionary_name === 'user_inputs');
+  const pats = Array.from(new Set(r.sequence.map(m => (m.dictionary_name === 'user_inputs' ? 'data pribadimu' : (PAT[m.pattern] || m.pattern)))));
+  const bad = (pwn !== null && pwn > 0) || r.score < 3 || personal;
+  const lines = [
+    'Perkiraan tebakan: sekitar 10^' + r.guesses_log10.toFixed(1) + ' (setara ' + bits.toFixed(0) + ' bit). Skor ' + r.score + ' dari 4.',
+    'Pola yang dikenali penyerang: ' + pats.join(', ') + '.',
+    'Muncul di password bocor: ' + (pwn === null ? 'tidak bisa dicek sekarang' : pwn > 0 ? pwn.toLocaleString('id-ID') + ' kali. Penyerang mencobanya paling awal.' : 'tidak ditemukan.'),
+    'Cocok dengan data pribadimu: ' + (personal ? 'ya, ini mempercepat tebakan penyerang yang memprofilmu.' : 'tidak terdeteksi.'),
+    'Perkiraan waktu jebol jika password bocor dengan sandi cepat (MD5 atau SHA-1): ' + humanT(fast) + '.',
+    'Perkiraan waktu jebol jika dengan sandi lambat (bcrypt atau Argon2): ' + humanT(slow) + '.'
+  ];
+  const adv = bad ? 'Ganti password ini. Pakai 5 kata acak yang tidak berhubungan denganmu, atau pengelola password.' : 'Tidak ada masalah dari uji ini. Ini perkiraan model, bukan jaminan.';
+  const html = lines.map(l => '<div class="item">' + esc(l) + '</div>').join('') + '<p class="' + (bad ? 'bad' : 'ok') + '">' + esc(adv) + '</p>';
+  const text = 'Hasil uji password di perangkat klien (passwordnya tidak dikirim): ' + lines.join(' ') + ' ' + adv;
+  return { html, text };
 }
 
 async function allRun(p) {
@@ -679,7 +749,8 @@ async function allRun(p) {
   const d = readForm(p);
   const hasForm = d.acc.length > 0 || !!d.reuse;
   const hasCtx = Object.keys(ctx).some(k => ctx[k]);
-  if (!cmp && !em && !links && !hasForm && !hasCtx) { out.innerHTML = '<p class="bad">Isi minimal satu hal: email, tautan profil, status, formulir, atau keluh kesah.</p>'; return; }
+  const pwv = $(p + 'pw') ? $(p + 'pw').value : '';
+  if (!cmp && !em && !links && !hasForm && !hasCtx && !pwv) { out.innerHTML = '<p class="bad">Isi minimal satu hal: email, tautan profil, status, formulir, atau keluh kesah.</p>'; return; }
   out.innerHTML = '<p class="dim">Menganalisa…</p>';
   const parts = [];
   let html = '';
@@ -689,6 +760,12 @@ async function allRun(p) {
     const x = analyze(d, null);
     html += '<h3>Hasil formulir</h3>' + resultHtml(x, '');
     if (x.answered) parts.push('Jawaban formulir keamanan:\n' + (x.F.length ? findingsText(x) : 'Tidak ada temuan dari jawaban yang diisi.') + '\nSkor: ' + x.score + '/100');
+  }
+  if (pwv) {
+    const t = await pwTest(p, pwv);
+    $(p + 'pw').value = '';
+    html += '<h3>Hasil uji password</h3>' + t.html;
+    if (t.text) parts.push(t.text);
   }
   if (em) {
     const r = await K('email_report', Object.assign({ email: em }, ctx));

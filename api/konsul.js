@@ -368,6 +368,22 @@ async function stealerLookup(kind, value) {
   return { ok: true, stealers: list.map(s => ({ date: String(s.date_compromised || '').substring(0, 10), family: String(s.stealer_family || ''), os: String(s.operating_system || ''), ip: String(s.ip || '') })) };
 }
 
+const RATE_FAST = 1e10;
+const RATE_SLOW = 1e4;
+const REF = [['password acak 8 huruf kecil', Math.pow(26, 8)], ['password acak 10 karakter campur huruf, angka, dan simbol', Math.pow(94, 10)]];
+
+function humanTime(s) {
+  if (s < 1) return 'kurang dari 1 detik';
+  if (s < 60) return Math.round(s) + ' detik';
+  if (s < 3600) return Math.round(s / 60) + ' menit';
+  if (s < 86400) return Math.round(s / 3600) + ' jam';
+  if (s < 31536000) return Math.round(s / 86400) + ' hari';
+  const y = s / 31536000;
+  return y < 1000 ? Math.round(y) + ' tahun' : 'lebih dari 1.000 tahun';
+}
+
+const crackLine = rate => REF.map(r => r[0] + ': sekitar ' + humanTime(r[1] / 2 / rate)).join('; ');
+
 function dxBreach(b, c) {
   const hasPw = b.data.some(x => /passw/i.test(x));
   const ip = b.data.some(x => /ip address/i.test(x));
@@ -380,6 +396,12 @@ function dxBreach(b, c) {
   let label = 'SULIT DIPAKAI';
   if (hasPw) dalil.push('Password ikut bocor di ' + b.name + (year ? ' (' + year + ')' : '') + ': ' + pwTxt.toLowerCase() + '.');
   else dalil.push('Password tidak ikut bocor di ' + b.name + '. Yang bocor: ' + (b.data.join(', ') || '-') + '.');
+  if (hasPw) {
+    if (b.pw === 'plaintext') dalil.push('Karena tersimpan terbuka, penyerang tidak perlu menebak sama sekali.');
+    else if (b.pw === 'easytocrack') dalil.push('Sandi cepat: penyerang bisa mencoba sekitar 10 miliar tebakan per detik (asumsi model zxcvbn). Rata-rata waktu jebol untuk ' + crackLine(RATE_FAST) + '. Password buatan manusia jauh lebih cepat jatuh daripada password acak.');
+    else if (b.pw === 'hardtocrack') dalil.push('Sandi lambat: sekitar 10 ribu tebakan per detik (asumsi model zxcvbn). Rata-rata waktu jebol untuk ' + crackLine(RATE_SLOW) + '. Password buatan manusia jauh lebih cepat jatuh daripada password acak.');
+    else dalil.push('Jenis sandi tidak diketahui. Jika sandinya cepat, rata-rata waktu jebol untuk ' + crackLine(RATE_FAST) + '. Jika lambat: ' + crackLine(RATE_SLOW) + '.');
+  }
   if (weak) {
     let usable = true;
     if (c.changed === 'ya') { usable = false; dalil.push('Passwordnya sudah kamu ganti (menurut jawabanmu), jadi password yang bocor tidak berlaku lagi untuk akun itu.'); }
