@@ -215,13 +215,13 @@ function paneBayar() {
   const o = curOrder;
   if (!o) { $('pane').innerHTML = ''; return; }
   const btc = (o.sat / 1e8).toFixed(8);
-  $('pane').innerHTML = '<h3>Bayar ' + esc(o.name) + '</h3><p>Harga ' + rp(o.price) + '. Kirim tepat <b>' + o.sat.toLocaleString('id-ID') + ' sat</b> (' + btc + ' BTC) ke alamat ini:</p><div class="addr">' + esc(o.btc) + '</div><p><a href="bitcoin:' + esc(o.btc) + '?amount=' + btc + '">Buka di dompet Bitcoin</a></p><p><button onclick="copyText(\'' + o.btc + '\')">Salin alamat</button><button onclick="copyText(\'' + btc + '\')">Salin jumlah BTC</button></p><p class="dim">Kamu hanya mengirim dari dompetmu sendiri. Situs ini tidak pernah meminta private key atau WIF. Pembayaran dikenali otomatis dari alamat dan jumlah yang tepat.</p><p id="payStat" class="dim">Menunggu pembayaran…</p>';
+  $('pane').innerHTML = '<h3>Bayar ' + esc(o.name) + '</h3><p>Harga ' + rp(o.price) + '. Kirim tepat <b>' + o.sat.toLocaleString('id-ID') + ' sat</b> (' + btc + ' BTC) ke alamat ini:</p><div class="addr">' + esc(o.btc) + '</div><p><a href="bitcoin:' + esc(o.btc) + '?amount=' + btc + '">Buka di dompet Bitcoin</a></p><p><button onclick="copyText(\'' + o.btc + '\')">Salin alamat</button><button onclick="copyText(\'' + btc + '\')">Salin jumlah BTC</button></p><p class="dim">Kamu hanya mengirim dari dompetmu sendiri. Situs ini tidak pernah meminta private key atau WIF. Pembayaran dikenali otomatis dari alamat dan jumlah yang tepat. Kirim dari dompet pribadi, karena bursa memotong biaya penarikan sehingga jumlahnya tidak tepat dan tidak dikenali.</p><p id="payStat" class="dim">Menunggu pembayaran…</p>';
   const check = async () => {
     const r = await K('order_check', { id: o.id });
     if (!r.success) return;
     if (r.order.status === 'lunas') {
       clearInterval(payTimer);
-      $('payStat').innerHTML = '<span class="ok">Lunas.</span> Terima kasih. Lanjut di tab Pesanan, Grup, atau DM.';
+      $('payStat').innerHTML = '<span class="ok">Lunas.</span> Terima kasih. Manfaatmu sudah aktif.' + benefitHtml(r.order.incl || []);
     } else if (r.order.seen) {
       $('payStat').innerHTML = '<span class="ok">Pembayaran terdeteksi di jaringan.</span> Menunggu 1 konfirmasi, biasanya sekitar 10 menit.';
     }
@@ -310,7 +310,7 @@ async function logout() { await api('akun', { action: 'logout' }); await loadSta
 async function paneOwner() {
   $('pane').innerHTML = '<p><button class="pri" onclick="openAi(\'\')">✦ Alat AI</button><button onclick="paneDm(\'\')">Kotak masuk DM</button></p><div id="ordList"><p class="dim">Memuat pesanan…</p></div>';
   const r = await K('owner_orders');
-  $('ordList').innerHTML = '<h3>Pesanan masuk</h3>' + ((r.orders || []).map(o => '<div class="item"><b>' + esc(o.name) + '</b> · ' + rp(o.price) + ' · <span class="' + (o.status === 'lunas' ? 'ok' : 'dim') + '">' + esc(o.status) + '</span><div class="addr">' + esc(o.buyer) + '</div><textarea id="res-' + o.id + '" rows="2" placeholder="Hasil untuk pembeli (terkunci sampai lunas)">' + esc(o.result) + '</textarea><button onclick="deliver(\'' + o.id + '\')">Simpan hasil</button><button onclick="paneDm(\'' + o.buyer + '\')">DM</button></div>').join('') || '<p class="dim">Belum ada pesanan.</p>');
+  $('ordList').innerHTML = '<h3>Pesanan masuk</h3>' + ((r.orders || []).map(o => '<div class="item"><b>' + esc(o.name) + '</b> · ' + rp(o.price) + ' · <span class="' + (o.status === 'lunas' ? 'ok' : 'dim') + '">' + esc(o.status) + '</span><div class="addr">' + esc(o.buyer) + '</div><textarea id="res-' + o.id + '" rows="2" placeholder="Hasil untuk pembeli (terkunci sampai lunas)">' + esc(o.result) + '</textarea><button onclick="deliver(\'' + o.id + '\')">Simpan hasil</button>' + (o.status !== 'lunas' ? '<button onclick="ownerPaid(\'' + o.id + '\')">Tandai lunas</button>' : '') + '<button onclick="paneDm(\'' + o.buyer + '\')">DM</button></div>').join('') || '<p class="dim">Belum ada pesanan.</p>');
 }
 async function deliver(id) { const r = await K('owner_deliver', { id, result: $('res-' + id).value }); alert(r.success ? 'Tersimpan.' : r.error); }
 
@@ -786,6 +786,20 @@ async function allRun(p) {
   out.innerHTML = html + '<p class="dim">Menyusun jawaban…</p>';
   const r = await K('client_ai', { text });
   out.innerHTML = html + '<h3>Jawaban</h3>' + (r.success ? '<div class="aiMsg" style="white-space:pre-wrap">' + esc(r.text) + '</div>' : '<p class="bad">' + esc(r.error) + '</p>');
+}
+
+function benefitHtml(incl) {
+  const b = [];
+  if (incl.includes('aktivitas')) b.push('<button class="pri" onclick="openSheet(\'pesanan\')">Buka alat Aktivitas Baru</button>');
+  if (incl.includes('gosip')) b.push('<button class="pri" onclick="openSheet(\'grup\')">Buat grup Gosip</button>');
+  if (incl.includes('cryptanalysis')) b.push('<button class="pri" onclick="openSheet(\'dm\')">Kirim tautan untuk dianalisa</button>');
+  return '<p>' + b.join('') + '</p>';
+}
+
+async function ownerPaid(id) {
+  const r = await K('owner_mark_paid', { id });
+  alert(r.success ? 'Ditandai lunas. Pembeli mendapat manfaatnya.' : r.error);
+  paneOwner();
 }
 
 async function aiFollow() {

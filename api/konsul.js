@@ -1,9 +1,10 @@
 import { redis, withAuth, getSession, genId } from '../lib/config.js';
 import tls from 'tls';
+import { timingSafeEqual } from 'crypto';
 
 const SERVICES = {
   aktivitas: { name: 'Aktivitas Baru', price: 40000, ready: true, includes: ['aktivitas'] },
-  gosip: { name: 'Gosip', price: 25000, ready: false, includes: ['gosip'] },
+  gosip: { name: 'Gosip', price: 25000, ready: true, includes: ['gosip'] },
   cryptanalysis: { name: 'Cryptanalysis', price: 80000, ready: true, includes: ['cryptanalysis'] },
   pribadi: { name: 'Paket Entry Pribadi', price: 55000, ready: false, bundle: true, includes: ['aktivitas', 'gosip'] },
   lengkap: { name: 'Paket Entry Lengkap', price: 120000, ready: false, bundle: true, includes: ['aktivitas', 'gosip', 'cryptanalysis'] }
@@ -31,7 +32,7 @@ async function rate() {
 
 const shape = (o, forOwner) => ({
   id: o.id, service: o.service, name: o.name, price: o.price, status: o.status, sat: o.sat, btc: o.btc, ts: o.ts,
-  paidAt: o.paidAt || 0, seen: !!o.seen, hasResult: !!o.result,
+  paidAt: o.paidAt || 0, seen: !!o.seen, incl: (SERVICES[o.service] || { includes: [] }).includes, manual: !!o.manual, hasResult: !!o.result,
   result: (forOwner || o.status === 'lunas') ? (o.result || '') : '',
   buyer: forOwner ? o.addr : undefined
 });
@@ -532,6 +533,13 @@ async function readProfile(raw) {
   return { link: raw, platform: pl[1], user, readable: true, bio: shown.substring(0, 300), emails, phones, otherLinks, priv };
 }
 
+const GUIDE = {
+  Instagram: ['https://accountscenter.instagram.com/', 'Pusat Akun, bagian Kata sandi dan keamanan'],
+  Facebook: ['https://www.facebook.com/settings', 'Pengaturan, bagian Kata sandi dan keamanan'],
+  TikTok: ['https://www.tiktok.com/setting', 'Pengaturan dan privasi, bagian Keamanan dan izin'],
+  X: ['https://x.com/settings/account', 'Pengaturan, bagian Keamanan dan akses akun']
+};
+
 async function profileReport(links) {
   const profiles = [];
   for (const l of links) profiles.push(await readProfile(l));
@@ -540,7 +548,7 @@ async function profileReport(links) {
   for (const p of profiles) {
     const nm = (p.platform || 'Tautan') + (p.user ? ' (' + p.user + ')' : '');
     if (p.error) { add(0, nm + ': ' + p.error); continue; }
-    if (!p.readable) add(0, nm + ': isi profil tidak bisa dibaca dari luar (platform meminta login atau memblokir).');
+    if (!p.readable) add(0, nm + ': profil ini tidak tampil tanpa login, jadi penilaiannya memakai langkah di bawah.');
     else {
       if (p.emails.length || p.phones.length) add(2, nm + ': ' + [].concat(p.emails, p.phones).join(', ') + ' terlihat di profil publik. Penjahat bisa memakainya untuk phishing atau menebak pemulihan akun.');
       if (p.otherLinks.length) add(1, nm + ': profil menautkan akun atau situs lain: ' + p.otherLinks.slice(0, 4).join(', ') + '.');
@@ -549,17 +557,18 @@ async function profileReport(links) {
     }
     if (p.user && /^[A-Za-z0-9._-]{3,}$/.test(p.user) && !/^\d+$/.test(p.user)) {
       const st = await stealerLookup('username', p.user);
-      if (!st.ok) add(0, nm + ': pengecekan log pencuri data gagal atau dibatasi.');
+      if (!st.ok) add(0, nm + ': pengecekan log pencuri data sedang dibatasi, ulangi beberapa menit lagi.');
       else if (st.stealers.length) add(3, nm + ': nama pengguna ini muncul di log pencuri data (' + st.stealers.slice(0, 2).map(s => (s.date || 'tanggal tidak diketahui') + (s.family ? ', ' + s.family : '')).join('; ') + '). Cocok berdasarkan nama pengguna saja, bisa juga orang lain yang memakai nama yang sama. Kalau akun ini milikmu, bersihkan perangkat lalu ganti password dari perangkat yang bersih.');
       else add(0, nm + ': nama pengguna tidak ditemukan di log pencuri data.');
     }
+    const g = GUIDE[p.platform];
+    if (g) add(2, nm + ': anggap akun ini belum terlindungi sampai langkah ini selesai. Buka ' + g[0] + ' (biasanya di ' + g[1] + '). 1) Aktifkan verifikasi 2 langkah dengan aplikasi autentikator. 2) Lihat daftar tempat login dan keluarkan yang tidak dikenal. 3) Pastikan email dan nomor pemulihan milikmu sendiri dan bukan milik orang lain. 4) Lepas aplikasi pihak ketiga yang tidak kamu kenal.');
   }
   const users = profiles.filter(p => p.user && !p.error).map(p => p.user.toLowerCase());
   const dup = users.filter((u, i) => users.indexOf(u) !== i);
   if (dup.length) add(1, 'Nama pengguna yang sama (' + dup[0] + ') dipakai di lebih dari satu platform. Akun-akun itu mudah dilacak satu sama lain.');
-  add(0, 'Status 2FA, email dan nomor pemulihan, serta riwayat login tidak tampil di halaman publik platform. Isi jawabannya di bagian status dan formulir supaya ikut dinilai.');
   const lines = ['Hasil membaca profil publik:'];
-  profiles.forEach(p => lines.push('- ' + (p.platform || 'Tautan') + (p.user ? ' (' + p.user + ')' : '') + ': ' + (p.error || (p.readable ? 'terbaca. ' + (p.bio ? 'Isi: ' + p.bio : 'Tidak ada teks bio.') : 'tidak terbaca dari luar'))));
+  profiles.forEach(p => lines.push('- ' + (p.platform || 'Tautan') + (p.user ? ' (' + p.user + ')' : '') + ': ' + (p.error || (p.readable ? 'terbaca. ' + (p.bio ? 'Isi: ' + p.bio : 'Tidak ada teks bio.') : 'tidak tampil tanpa login'))));
   lines.push('Temuan:\n' + listF(F.filter(f => f.lv > 0)));
   F.filter(f => f.lv === 0).forEach(f => lines.push('Info: ' + f.t));
   return { profiles: profiles.map(p => ({ platform: p.platform || '', user: p.user || '', readable: !!p.readable, error: p.error || '', bio: p.bio || '' })), findings: sortF(F), text: lines.join('\n') };
@@ -603,6 +612,66 @@ async function openGosipOrder(me) {
   return null;
 }
 
+const BEN = {
+  aktivitas: 'Alat Aktivitas Baru aktif 24 jam dari sekarang. Buka tab Pesanan lalu isi email, tautan profil, dan keluh kesahmu.',
+  gosip: 'Buka tab Grup, isi batas anggota dan jeda kirim, lalu bagikan link grupnya ke temanmu.',
+  cryptanalysis: 'Kirim tautan situs, aplikasi, atau repositori GitHub yang ingin dianalisa lewat DM ini. Hasilnya muncul di tab Pesanan.'
+};
+
+const okSec = (a, b) => {
+  const x = Buffer.from(String(a));
+  const y = Buffer.from(String(b));
+  return x.length === y.length && timingSafeEqual(x, y);
+};
+
+async function grant(o) {
+  if (o.granted) return;
+  o.granted = true;
+  await jset('konsul:order:' + o.id, o);
+  const ow = ownerAddr();
+  if (!ADDR.test(ow)) return;
+  const s = SERVICES[o.service];
+  if (!s) return;
+  const price = String(o.price).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  const text = 'Pembayaran ' + s.name + ' diterima (Rp' + price + '). Manfaatmu:\n' + s.includes.map(x => '- ' + BEN[x]).join('\n');
+  const key = pairKey(o.addr, ow);
+  const t = await jget(key, []);
+  t.push({ from: ow, text, ts: Date.now() });
+  await jset(key, t.slice(-200));
+  await redis.sadd('dminbox:' + o.addr, ow);
+  await redis.sadd('dminbox:' + ow, o.addr);
+}
+
+async function checkOrder(o, cache) {
+  if (o.status !== 'menunggu' || o.method !== 'btc') return o;
+  cache = cache || {};
+  if (!cache[o.btc]) {
+    const r = await fetch('https://blockstream.info/api/address/' + o.btc + '/txs').catch(() => null);
+    cache[o.btc] = r && r.ok ? await r.json().catch(() => []) : [];
+  }
+  for (const tx of cache[o.btc]) {
+    const conf = !!(tx.status && tx.status.confirmed);
+    if (conf && tx.status.block_time * 1000 < o.ts - 600000) continue;
+    if (await redis.get('konsul:tx:' + tx.txid)) continue;
+    let got = 0;
+    for (const v of tx.vout) if (v.scriptpubkey_address === o.btc) got += v.value;
+    if (got !== o.sat) continue;
+    if (conf) {
+      o.status = 'lunas';
+      o.paidAt = Date.now();
+      o.txid = tx.txid;
+      await redis.set('konsul:tx:' + tx.txid, o.id);
+      await jset('konsul:order:' + o.id, o);
+      await grant(o);
+    } else if (!o.seen) {
+      o.seen = true;
+      await jset('konsul:order:' + o.id, o);
+    }
+    break;
+  }
+  return o;
+}
+
 async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   const body = req.body || {};
@@ -614,6 +683,24 @@ async function handler(req, res) {
 
   if (act === 'status') {
     return ok({ services: publicServices(), btc: !!process.env.BTC_MAIN, hibp: !!process.env.HIBP_KEY, owner: ownerAddr(), me: me ? { address: me, owner } : null });
+  }
+
+  if (act === 'cron_check') {
+    const sec = process.env.CRON_SECRET || '';
+    if (!sec || !okSec(body.secret || '', sec)) return fail(403, 'Tidak diizinkan.');
+    const open = await jget('konsul:open', []);
+    const cache = {};
+    let paid = 0;
+    const live = [];
+    for (const id of open.slice(-80)) {
+      const o = await jget('konsul:order:' + id, null);
+      if (!o || o.status !== 'menunggu') continue;
+      await checkOrder(o, cache);
+      if (o.status === 'lunas') paid++;
+      else if (Date.now() - o.ts < 3 * DAY) live.push(id);
+    }
+    await jset('konsul:open', live);
+    return ok({ checked: open.length, paid });
   }
 
   if (act === 'order_create') {
@@ -651,37 +738,20 @@ async function handler(req, res) {
   if (act === 'order_check') {
     const o = await jget('konsul:order:' + String(body.id || ''), null);
     if (!o || o.addr !== me) return fail(404, 'Pesanan tidak ditemukan.');
-    if (o.status === 'menunggu') {
-      const r = await fetch('https://blockstream.info/api/address/' + o.btc + '/txs').catch(() => null);
-      const txs = r && r.ok ? await r.json() : [];
-      for (const tx of txs) {
-        const conf = !!(tx.status && tx.status.confirmed);
-        if (conf && tx.status.block_time * 1000 < o.ts - 600000) continue;
-        if (await redis.get('konsul:tx:' + tx.txid)) continue;
-        let got = 0;
-        for (const v of tx.vout) if (v.scriptpubkey_address === o.btc) got += v.value;
-        if (got !== o.sat) continue;
-        if (conf) {
-          o.status = 'lunas';
-          o.paidAt = Date.now();
-          o.txid = tx.txid;
-          await redis.set('konsul:tx:' + tx.txid, o.id);
-        } else {
-          o.seen = true;
-        }
-        await jset('konsul:order:' + o.id, o);
-        break;
-      }
-    }
+    await checkOrder(o);
     return ok({ order: shape(o, false) });
   }
 
   if (act === 'orders') {
     const ids = await jget('konsul:orders:' + me, []);
     const out = [];
+    const cache = {};
+    let nw = 0;
     for (const id of ids.slice(-30).reverse()) {
       const o = await jget('konsul:order:' + id, null);
-      if (o) out.push(shape(o, false));
+      if (!o) continue;
+      if (o.status === 'menunggu' && nw < 3) { nw++; await checkOrder(o, cache); }
+      out.push(shape(o, false));
     }
     const unlocked = owner || (await entitled(me, 'aktivitas'));
     return ok({ orders: out, aktivitas: unlocked });
@@ -827,11 +897,28 @@ async function handler(req, res) {
   if (act === 'owner_orders') {
     const all = await jget('konsul:all', []);
     const out = [];
+    const cache = {};
+    let nw = 0;
     for (const id of all.slice(-60).reverse()) {
       const o = await jget('konsul:order:' + id, null);
-      if (o) out.push(shape(o, true));
+      if (!o) continue;
+      if (o.status === 'menunggu' && nw < 10) { nw++; await checkOrder(o, cache); }
+      out.push(shape(o, true));
     }
     return ok({ orders: out });
+  }
+
+  if (act === 'owner_mark_paid') {
+    const o = await jget('konsul:order:' + String(body.id || ''), null);
+    if (!o) return fail(404, 'Pesanan tidak ditemukan.');
+    if (o.status !== 'lunas') {
+      o.status = 'lunas';
+      o.paidAt = Date.now();
+      o.manual = true;
+      await jset('konsul:order:' + o.id, o);
+      await grant(o);
+    }
+    return ok({ order: shape(o, true) });
   }
 
   if (act === 'owner_deliver') {
@@ -897,6 +984,6 @@ async function handler(req, res) {
   return fail(400, 'Aksi tidak dikenal.');
 }
 
-export default withAuth(handler, ['status']);
+export default withAuth(handler, ['status', 'cron_check']);
 
 export const config = { maxDuration: 30 };
