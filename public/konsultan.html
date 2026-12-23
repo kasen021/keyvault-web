@@ -829,7 +829,7 @@ async function clientAi() {
   $('caOut').textContent = r.success ? r.text : r.error;
 }
 
-loadStatus().then(async () => { if (GQ && (await ensureAccount())) openGroup(GQ); });
+loadStatus().then(async () => { K('sweep'); if (GQ && (await ensureAccount())) openGroup(GQ); });
 </script>
 </body>
 </html>
