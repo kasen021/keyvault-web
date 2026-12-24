@@ -616,37 +616,109 @@ async function emailCompose() {
 
 async function paneGrup() {
   if (GROUP_ID) return showGroup(GROUP_ID);
+
   const r = await K('group_mine');
   const link = id => location.origin + '/?g=' + id;
-  let h = '<h3>Grup Gosip</h3><p class="dim">Pesan grup tersimpan di server tanpa enkripsi.</p>';
-  if (r.canCreate) h += '<div class="item"><b>Buat grup</b><input id="gMax" inputmode="numeric" placeholder="Berapa orang maksimal? (0 = tanpa batas)" value="5"><input id="gDel" inputmode="numeric" placeholder="Jeda kirim pesan, 5 sampai 30 detik" value="5"><button class="pri" onclick="createGroup()">Buat grup dan link</button><div id="gNew"></div></div>';
-  else h += '<p class="dim">Pesan layanan Gosip untuk membuat grup. Kamu tetap bisa bergabung ke grup teman lewat link mereka.</p>';
-  h += (r.groups || []).map(g => '<div class="item"><b>Grup ' + esc(g.id) + '</b> · ' + g.count + (g.max ? '/' + g.max : '') + ' anggota · jeda ' + g.delay + ' detik<div class="addr">' + esc(link(g.id)) + '</div><button onclick="copyText(\'' + link(g.id) + '\')">Salin link</button><button class="pri" onclick="openGroup(\'' + g.id + '\')">Buka</button></div>').join('');
+
+  let h = '<h3>Grup Gosip</h3>' +
+    '<p class="dim">Pesan grup tersimpan di server tanpa enkripsi. Jeda kirim pesan 5 detik.</p>';
+
+  if (r.canCreate) {
+    h += '<div class="item"><b>Buat grup</b>' +
+      '<input id="gMax" inputmode="numeric" placeholder="Maksimal anggota (0 = tanpa batas)" value="5">' +
+      '<button class="pri" onclick="createGroup()">Buat grup dan link</button>' +
+      '<div id="gNew"></div></div>';
+  } else {
+    h += '<p class="dim">Pesan layanan Gosip untuk membuat grup. Link grup teman tetap bisa dibuka.</p>' +
+      '<button class="pri" onclick="buy(\'gosip\')">Pesan layanan Gosip</button>';
+  }
+
+  h += (r.groups || []).map(g =>
+    '<div class="item"><b>Grup ' + esc(g.id) + '</b> · ' +
+    g.count + (g.max ? '/' + g.max : '') + ' anggota · ' +
+    (g.locked
+      ? '<span class="bad">Terkunci menunggu pembayaran</span>'
+      : '<span class="ok">Aktif</span>') +
+    '<div class="addr">' + esc(link(g.id)) + '</div>' +
+    '<button onclick="copyText(\'' + link(g.id) + '\')">Salin link</button>' +
+    '<button class="pri" onclick="openGroup(\'' + g.id + '\')">Buka</button></div>'
+  ).join('');
+
   $('pane').innerHTML = h;
 }
 
 async function createGroup() {
-  const r = await K('group_create', { max: $('gMax').value, delay: $('gDel').value });
-  if (!r.success) { alert(r.error); return; }
+  const input = $('gMax');
+  const r = await K('group_create', {
+    max: input ? input.value : '5'
+  });
+
+  if (!r.success) {
+    alert(r.error);
+    return;
+  }
+
   const link = location.origin + '/?g=' + r.id;
-  $('gNew').innerHTML = '<p class="ok">Grup dibuat. Bagikan link ini ke temanmu:</p><div class="addr">' + esc(link) + '</div><button onclick="copyText(\'' + link + '\')">Salin link</button><button class="pri" onclick="openGroup(\'' + r.id + '\')">Buka grup</button>';
+  const status = r.locked
+    ? '<p class="bad">Grup dibuat dan terkunci sampai pembayaran Bitcoin terkonfirmasi.</p>'
+    : '<p class="ok">Grup aktif. Bagikan link ini ke temanmu:</p>';
+
+  $('gNew').innerHTML = status +
+    '<div class="addr">' + esc(link) + '</div>' +
+    '<button onclick="copyText(\'' + link + '\')">Salin link</button>' +
+    '<button class="pri" onclick="openGroup(\'' + r.id + '\')">Buka grup</button>';
 }
 
 function openGroup(id) { GROUP_ID = id; openSheet('grup'); }
 
 async function showGroup(id) {
   const j = await K('group_join', { id });
-  if (!j.success) { $('pane').innerHTML = '<p class="bad">' + esc(j.error) + '</p><button onclick="GROUP_ID=\'\';openSheet(\'grup\')">Kembali</button>'; return; }
+
+  if (!j.success) {
+    $('pane').innerHTML =
+      '<p class="bad">' + esc(j.error) + '</p>' +
+      '<button onclick="GROUP_ID=\'\';openSheet(\'grup\')">Kembali</button>';
+    return;
+  }
+
+  if (j.locked) {
+    $('pane').innerHTML =
+      '<h3>Grup ' + esc(id) + '</h3>' +
+      '<div class="lock">Grup terkunci. Akses anggota dan pesan dibuka setelah pembayaran Bitcoin terkonfirmasi.</div>' +
+      (j.canPay && j.orderId
+        ? '<p><button class="pri" onclick="resume(\'' + esc(j.orderId) + '\')">Lanjut bayar Bitcoin</button></p>'
+        : '<p class="dim">Pemilik grup sedang menyelesaikan pembayaran.</p>') +
+      '<p><button onclick="GROUP_ID=\'\';openSheet(\'grup\')">Kembali</button></p>';
+    return;
+  }
+
   GM = { after: 0 };
-  $('pane').innerHTML = '<h3>Grup ' + esc(id) + '</h3><p class="dim">Jeda kirim ' + j.delay + ' detik. Pesan tersimpan di server tanpa enkripsi.</p><div id="gMsgs"></div><textarea id="gIn" rows="2" placeholder="Tulis pesan"></textarea><button class="pri" onclick="groupSend(\'' + id + '\')">Kirim</button><span id="gWait" class="dim"></span><p><button onclick="GROUP_ID=\'\';openSheet(\'grup\')">Daftar grup</button></p>';
+
+  $('pane').innerHTML =
+    '<h3>Grup ' + esc(id) + '</h3>' +
+    '<p class="dim">Jeda kirim 5 detik. Pesan tersimpan di server tanpa enkripsi.</p>' +
+    '<div id="gMsgs"></div>' +
+    '<textarea id="gIn" rows="2" placeholder="Tulis pesan"></textarea>' +
+    '<button class="pri" onclick="groupSend(\'' + id + '\')">Kirim</button>' +
+    '<span id="gWait" class="dim"></span>' +
+    '<p><button onclick="GROUP_ID=\'\';openSheet(\'grup\')">Daftar grup</button></p>';
+
   const pull = async () => {
     const r = await K('group_msgs', { id, after: GM.after });
     if (!r.success || !$('gMsgs')) return;
+
     r.messages.forEach(m => {
       GM.after = Math.max(GM.after, m.ts);
-      $('gMsgs').insertAdjacentHTML('beforeend', '<div class="msg ' + (m.mine ? 'me' : '') + '"><small>' + (m.mine ? 'Kamu' : esc(m.n)) + '</small><br>' + esc(m.text) + '</div>');
+
+      $('gMsgs').insertAdjacentHTML(
+        'beforeend',
+        '<div class="msg ' + (m.mine ? 'me' : '') + '">' +
+        '<small>' + (m.mine ? 'Kamu' : esc(m.n)) + '</small><br>' +
+        esc(m.text) + '</div>'
+      );
     });
   };
+
   await pull();
   grpTimer = setInterval(pull, 3000);
 }
