@@ -100,7 +100,7 @@
   "crons": [
     {
       "path": "/api/konsul",
-      "schedule": "0 3 * * *"
+      "schedule": "* * * * *"
     }
   ]
 }
