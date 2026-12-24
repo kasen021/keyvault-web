@@ -1,6 +1,7 @@
 import { redis, withAuth, getSession, genId } from '../lib/config.js';
 import tls from 'tls';
 import { timingSafeEqual } from 'crypto';
+import SAMAR_SRC from '../lib/samar-src.js';
 
 const SERVICES = {
   aktivitas: { name: 'Aktivitas Baru', price: 40000, ready: true, includes: ['aktivitas'] },
@@ -87,66 +88,48 @@ async function breachLookup(email) {
   return { breaches: flat.filter(x => typeof x === 'string').map(n => ({ name: n, date: '', data: [] })) };
 }
 
+let MODELS = { at: 0, list: [] };
+
+async function pickModels(key) {
+  if (Date.now() - MODELS.at < 600000 && MODELS.list.length) return MODELS.list;
+  const r = await fetch('https://api.groq.com/openai/v1/models', { headers: { Authorization: 'Bearer ' + key }, signal: AbortSignal.timeout(6000) }).catch(() => null);
+  const ids = r && r.ok ? ((await r.json().catch(() => ({}))).data || []).map(m => m.id) : [];
+  const bad = /whisper|guard|tts|embed|playai|orpheus|distil/i;
+  const pref = [process.env.GROQ_MODEL, 'openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'qwen/qwen3-32b', 'openai/gpt-oss-20b', 'llama-3.1-8b-instant'].filter(Boolean);
+  const list = pref.filter(m => !ids.length || ids.includes(m));
+  ids.filter(i => !bad.test(i) && !list.includes(i)).slice(0, 3).forEach(i => list.push(i));
+  MODELS = { at: Date.now(), list: list.length ? list : pref };
+  return MODELS.list;
+}
+
 async function groq(system, messages) {
   const key = process.env.GROQ_API_KEY;
   if (!key) return { error: 'GROQ_API_KEY belum diatur.' };
-
-  const models = [...new Set([
-    process.env.GROQ_MODEL,
-    'openai/gpt-oss-120b',
-    'qwen/qwen3.8-27b'
-  ].filter(Boolean))];
-
+  const models = await pickModels(key);
+  let msgs = messages;
   let last = 'AI tidak merespons.';
-
-  for (const model of models) {
-    let r;
-
-    try {
-      r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+  for (let pass = 0; pass < 2; pass++) {
+    for (const model of models) {
+      const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer ' + key
-        },
-        signal: AbortSignal.timeout(22000),
-        body: JSON.stringify({
-          model,
-          max_tokens: 2048,
-          messages: [{ role: 'system', content: system }].concat(messages)
-        })
-      });
-    } catch (e) {
-      last = e && e.name === 'TimeoutError'
-        ? 'Waktu tunggu layanan AI habis.'
-        : 'Gagal menghubungi layanan AI.';
-      continue;
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
+        body: JSON.stringify({ model, max_tokens: 1500, messages: [{ role: 'system', content: system }].concat(msgs) }),
+        signal: AbortSignal.timeout(20000)
+      }).catch(() => null);
+      if (!r) { last = 'Gagal menghubungi layanan AI.'; continue; }
+      if (!r.ok) {
+        const t = await r.text().catch(() => '');
+        last = 'AI error ' + r.status + ' (' + model + '): ' + t.substring(0, 160);
+        continue;
+      }
+      const j = await r.json();
+      const c = (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '';
+      const text = c.replace(/<think>[\s\S]*?<\/think>/g, '').replace(/^#{1,6}\s*/gm, '').replace(/\*\*/g, '').trim();
+      if (text) return { text };
+      last = 'AI mengembalikan jawaban kosong.';
     }
-
-    if (!r.ok) {
-      const t = await r.text().catch(() => '');
-      last = 'AI error ' + r.status + ': ' + t.substring(0, 160);
-      continue;
-    }
-
-    const j = await r.json().catch(() => ({}));
-    const c = j.choices && j.choices[0] &&
-      j.choices[0].message && j.choices[0].message.content;
-
-    const raw = Array.isArray(c)
-      ? c.map(x => typeof x === 'string' ? x : (x && x.text) || '').join('\n')
-      : String(c || '');
-
-    const answer = raw
-      .replace(/<think>[\s\S]*?<\/think>/g, '')
-      .replace(/^#{1,6}\s*/gm, '')
-      .replace(/\*\*/g, '')
-      .trim();
-
-    if (answer) return { text: answer };
-    last = 'AI mengembalikan jawaban kosong.';
+    msgs = messages.map(m => { const c = String(m.content); return { role: m.role, content: c.length > 9000 ? c.substring(0, 7000) + '\n...\n' + c.slice(-2000) : c }; });
   }
-
   return { error: last };
 }
 
@@ -667,7 +650,7 @@ async function groupPayment(g) {
 
 const BEN = {
   aktivitas: 'Alat Aktivitas Baru aktif 24 jam dari sekarang. Buka tab Pesanan lalu isi email, tautan profil, dan keluh kesahmu.',
-  gosip: 'Buka tab Grup, isi batas anggota dan jeda kirim, lalu bagikan link grupnya ke temanmu.',
+  gosip: 'Grup Gosipmu sudah aktif. Buka tab Grup.',
   cryptanalysis: 'Kirim tautan situs, aplikasi, atau repositori GitHub yang ingin dianalisa lewat DM ini. Hasilnya muncul di tab Pesanan.'
 };
 
@@ -726,7 +709,24 @@ async function checkOrder(o, cache) {
 }
 
 
-async function handler(req, res) {
+async function groupActive(g) {
+  if (g.free || g.paidBy || g.owner === ownerAddr()) return true;
+  const ids = await jget('konsul:orders:' + g.owner, []);
+  for (const id of ids) {
+    const o = await jget('konsul:order:' + id, null);
+    const s = o && SERVICES[o.service];
+    if (o && o.status === 'lunas' && s && s.includes.includes('gosip') && !o.groupId) {
+      o.groupId = g.id;
+      await jset('konsul:order:' + o.id, o);
+      g.paidBy = o.id;
+      await jset('grp:' + g.id, g);
+      return true;
+    }
+  }
+  return false;
+}
+
+async function inner(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   const body = req.body || {};
   const act = body.action;
@@ -853,170 +853,71 @@ async function handler(req, res) {
 
   if (act === 'group_create') {
     const max = Math.min(500, Math.max(0, parseInt(body.max, 10) || 0));
-    const o = owner ? null : await openGosipOrder(me);
-
-    if (!owner && !o) {
-      return fail(403, 'Pesanan Gosip tidak tersedia atau grup sudah dibuat.');
-    }
-
-    const g = {
-      id: genId(6),
-      owner: me,
-      max,
-      delay: 5,
-      ts: Date.now(),
-      members: [me],
-      orderId: o ? o.id : null
-    };
-
-    await jset('grp:' + g.id, g);
-
     const mine = await jget('grp:mine:' + me, []);
-    if (!mine.includes(g.id)) mine.push(g.id);
+    if (mine.length >= 30) return fail(429, 'Batas jumlah grup tercapai.');
+    const g = { id: genId(12), owner: me, max, delay: 5, ts: Date.now(), members: [me], free: owner, paidBy: '' };
+    await jset('grp:' + g.id, g);
+    mine.push(g.id);
     await jset('grp:mine:' + me, mine);
-
-    if (o) {
-      o.groupId = g.id;
-      await jset('konsul:order:' + o.id, o);
-    }
-
-    return ok({
-      id: g.id,
-      max,
-      delay: 5,
-      locked: !!(o && o.status !== 'lunas'),
-      orderId: o ? o.id : null
-    });
+    return ok({ id: g.id, max, delay: g.delay, active: await groupActive(g) });
   }
 
   if (act === 'group_mine') {
     const ids = await jget('grp:mine:' + me, []);
     const out = [];
-
-    for (const id of ids.slice(-20)) {
+    for (const id of ids.slice(-20).reverse()) {
       const g = await jget('grp:' + id, null);
-      if (!g) continue;
-
-      const payment = await groupPayment(g);
-
-      out.push({
-        id: g.id,
-        max: g.max,
-        delay: 5,
-        count: g.members.length,
-        locked: !payment.paid
-      });
+      if (g) out.push({ id: g.id, max: g.max, delay: g.delay, count: g.members.length, mine: g.owner === me, active: await groupActive(g) });
     }
-
-    return ok({
-      groups: out,
-      canCreate: owner || !!(await openGosipOrder(me))
-    });
+    return ok({ groups: out });
   }
 
   if (['group_info', 'group_join', 'group_send', 'group_msgs', 'group_set'].includes(act)) {
     const g = await jget('grp:' + String(body.id || ''), null);
     if (!g) return fail(404, 'Grup tidak ditemukan.');
-
-    const payment = await groupPayment(g);
     const isMember = g.members.includes(me);
-
-    if (act === 'group_info') {
-      return ok({
-        id: g.id,
-        max: g.max,
-        delay: 5,
-        count: g.members.length,
-        member: isMember,
-        locked: !payment.paid
-      });
-    }
-
+    if (act === 'group_info') return ok({ id: g.id, max: g.max, delay: g.delay, count: g.members.length, member: isMember, mine: g.owner === me, active: await groupActive(g) });
     if (act === 'group_join') {
-      if (!payment.paid) {
-        return ok({
-          id: g.id,
-          locked: true,
-          canPay: g.owner === me,
-          orderId: g.owner === me ? g.orderId : null
-        });
-      }
-
       if (!isMember) {
-        if (g.max > 0 && g.members.length >= g.max) {
-          return fail(409, 'Grup sudah penuh.');
-        }
-
+        if (g.max > 0 && g.members.length >= g.max) return fail(409, 'Grup sudah penuh.');
         g.members.push(me);
         await jset('grp:' + g.id, g);
-
         const mine = await jget('grp:mine:' + me, []);
-        if (!mine.includes(g.id)) {
-          mine.push(g.id);
-          await jset('grp:mine:' + me, mine);
-        }
+        if (!mine.includes(g.id)) { mine.push(g.id); await jset('grp:mine:' + me, mine); }
       }
-
-      return ok({ id: g.id, delay: 5, count: g.members.length });
+      return ok({ id: g.id, delay: g.delay, count: g.members.length, mine: g.owner === me, active: await groupActive(g) });
     }
-
-    if (!payment.paid) {
-      return fail(403, 'Grup terkunci sampai pembayaran Bitcoin terkonfirmasi.');
-    }
-
     if (!isMember) return fail(403, 'Gabung grup dulu.');
-
     if (act === 'group_set') {
       if (g.owner !== me) return fail(403, 'Hanya pembuat grup.');
-
-      g.max = Math.min(500, Math.max(0, parseInt(body.max, 10) || 0));
+      if (body.max !== undefined) g.max = Math.min(500, Math.max(0, parseInt(body.max, 10) || 0));
+      g.delay = Math.min(30, Math.max(5, parseInt(body.delay, 10) || g.delay));
       await jset('grp:' + g.id, g);
-
-      return ok({ max: g.max, delay: 5 });
+      return ok({ max: g.max, delay: g.delay });
     }
-
+    const active = await groupActive(g);
     if (act === 'group_send') {
-      const message = String(body.text || '').trim().substring(0, 500);
-      if (!message) return fail(400, 'Pesan kosong.');
-
-      const got = await redis.set('gd:' + g.id + ':' + me, '1', {
-        ex: 5,
-        nx: true
-      });
-
+      if (!active) return fail(402, 'Grup belum aktif. Pembuat grup belum membayar.');
+      const text = String(body.text || '').trim().substring(0, 500);
+      if (!text) return fail(400, 'Pesan kosong.');
+      const got = await redis.set('gd:' + g.id + ':' + me, '1', { ex: g.delay, nx: true });
       if (!got) {
-        const wait = await redis.ttl('gd:' + g.id + ':' + me);
-        return fail(429, 'Tunggu ' + (wait > 0 ? wait : 5) + ' detik lagi.');
+        const w = await redis.ttl('gd:' + g.id + ':' + me);
+        return fail(429, 'Tunggu ' + (w > 0 ? w : g.delay) + ' detik lagi.');
       }
-
-      const messages = await jget('grp:msgs:' + g.id, []);
-      messages.push({
-        n: me.substring(0, 6),
-        me,
-        text: message,
-        ts: Date.now()
-      });
-
-      await jset('grp:msgs:' + g.id, messages.slice(-300));
+      const m = await jget('grp:msgs:' + g.id, []);
+      m.push({ n: me.substring(0, 6), me, text, ts: Date.now() });
+      await jset('grp:msgs:' + g.id, m.slice(-300));
       return ok({});
     }
-
     const after = Number(body.after) || 0;
-    const messages = await jget('grp:msgs:' + g.id, []);
+    const m = await jget('grp:msgs:' + g.id, []);
+    return ok({ active, delay: g.delay, messages: m.filter(x => x.ts > after).map(x => ({ n: x.n, mine: x.me === me, text: x.text, ts: x.ts })) });
+  }
 
-    return ok({
-      messages: messages
-        .filter(x => x.ts > after)
-        .map(x => ({
-          n: x.n,
-          mine: x.me === me,
-          text: x.text,
-          ts: x.ts
-        })),
-      count: g.members.length,
-      delay: 5,
-      max: g.max
-    });
+  if (act === 'generator_src') {
+    if (!owner && !(await entitled(me, 'aktivitas'))) return res.status(402).json({ success: false, need: 'bayar', error: 'Generator terbuka setelah pembayaran Rp40.000.' });
+    return ok({ src: SAMAR_SRC });
   }
 
   if (act === 'client_ai') {
@@ -1122,6 +1023,14 @@ async function handler(req, res) {
   }
 
   return fail(400, 'Aksi tidak dikenal.');
+}
+
+async function handler(req, res) {
+  try {
+    return await inner(req, res);
+  } catch (e) {
+    return res.status(500).json({ success: false, error: 'Kesalahan server: ' + String((e && e.message) || e).substring(0, 200) });
+  }
 }
 
 const guarded = withAuth(handler, ['status']);

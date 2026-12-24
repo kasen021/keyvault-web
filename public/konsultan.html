@@ -200,13 +200,14 @@ async function renderSheet() {
   clearInterval(meanTimer);
   clearInterval(grpTimer);
   if (tab !== 'bayar' && !(await ensureAccount())) { $('sheet').hidden = true; return; }
-  const names = [['pesanan', 'Pesanan'], ['dm', 'DM'], ['grup', 'Grup'], ['profil', 'Profil']];
+  const names = [['pesanan', 'Pesanan'], ['dm', 'DM'], ['grup', 'Grup'], ['gen', 'Generator'], ['profil', 'Profil']];
   if (ST && ST.me && ST.me.owner) names.push(['owner', 'Owner']);
   $('tabs').innerHTML = names.map(n => '<button class="' + (tab === n[0] ? 'pri' : '') + '" onclick="openSheet(\'' + n[0] + '\')">' + n[1] + '</button>').join('');
   if (tab === 'bayar') return paneBayar();
   if (tab === 'pesanan') return panePesanan();
   if (tab === 'dm') return paneDm('');
   if (tab === 'grup') return paneGrup();
+  if (tab === 'gen') return paneGen();
   if (tab === 'profil') return paneProfil();
   if (tab === 'owner') return paneOwner();
   if (tab === 'ai') return paneAi();
@@ -614,113 +615,165 @@ async function emailCompose() {
   await aiCall(r.text + (note ? '\n\nCatatan:\n' + note : ''), 'Susun balasan: ' + r.email + ', ' + r.count + ' kebocoran', {});
 }
 
+let CORE = null;
+const GENST = {};
+
+function genUI(root, st, ensure, extra) {
+  const mk = (tag, props, kids) => { const e = document.createElement(tag); Object.assign(e, props || {}); (kids || []).forEach(k => e.appendChild(k)); return e; };
+  const p = (text, cls) => mk('p', { textContent: text, className: cls || '' });
+  const field = (key, ph, type) => { const i = mk('input', { placeholder: ph, type: type || 'text', autocomplete: 'off', value: st[key] || '' }); i.oninput = () => { st[key] = i.value; }; return i; };
+  const area = (key, ph) => { const t = mk('textarea', { placeholder: ph, rows: 3, value: st[key] || '' }); t.oninput = () => { st[key] = t.value; }; return t; };
+  const out = mk('div', { className: 'item' });
+  const show = (title, value) => {
+    const c = mk('button', { textContent: 'Salin' });
+    c.onclick = () => navigator.clipboard.writeText(value).then(() => { c.textContent = 'Tersalin'; });
+    out.appendChild(mk('div', { className: 'item' }, [mk('b', { textContent: title }), mk('div', { className: 'addr', textContent: value }), c]));
+  };
+  const act = (label, fn, cls) => {
+    const b = mk('button', { textContent: label, className: cls || '' });
+    b.onclick = async () => {
+      out.textContent = 'Memproses…';
+      try {
+        const S = await ensure();
+        out.textContent = '';
+        if (S) await fn(S);
+      } catch (e) { out.textContent = e.message; }
+    };
+    return b;
+  };
+  const need = () => { if ((st.pass || '').length < 10) throw new Error('Kata sandi minimal 10 karakter. Tanpa kata sandi yang sama, isinya tidak bisa dibuka lagi.'); };
+  const site = () => {
+    const s = (st.site || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0];
+    if (!s) throw new Error('Isi situs tujuan, misalnya tokopedia.com.');
+    return s;
+  };
+  const kind = mk('select', {}, [mk('option', { value: 'nama', textContent: 'Nama' }), mk('option', { value: 'user', textContent: 'Username' })]);
+  kind.value = st.kind || 'nama';
+  kind.onchange = () => { st.kind = kind.value; };
+  const items = [
+    p('Data diproses di perangkatmu saja, tidak dikirim ke server.', 'dim'),
+    field('pass', 'Kata sandi pribadi (minimal 10 karakter)', 'password'),
+    field('nama', 'Nama lengkap'),
+    field('user', 'Username (opsional)'),
+    area('note', 'Data lain yang mau disimpan (opsional)'),
+    field('site', 'Situs tujuan, misalnya tokopedia.com'),
+    act('Samarkan untuk formulir', async S => {
+      need();
+      const host = site();
+      for (const [k, v, label] of [['nama', st.nama, 'Nama samaran'], ['user', st.user, 'Username samaran']]) {
+        if (!v) continue;
+        const r = await S.samar(st.pass, host, k, v, false);
+        show(label + ' untuk ' + host, r.text || 'Dilewati, ' + r.skipped);
+      }
+    }, 'pri'),
+    act('Simpan ke brankas (CAST-256 + AES-256-GCM)', async S => {
+      need();
+      const tok = await S.seal(st.pass, JSON.stringify({ nama: st.nama || '', username: st.user || '', catatan: st.note || '' }));
+      show('Brankas (simpan teks ini)', tok);
+      show('Sidik SHA-256d', await S.fingerprint(tok));
+    }, 'pri'),
+    p('Buka brankas'),
+    area('token', 'Tempel teks brankas'),
+    act('Buka brankas', async S => {
+      need();
+      const data = JSON.parse(await S.open(st.pass, st.token || ''));
+      show('Nama', data.nama || '-');
+      show('Username', data.username || '-');
+      show('Catatan', data.catatan || '-');
+    }),
+    p('Kembalikan nama samaran (isi situs tujuan di atas)'),
+    kind,
+    field('pseudo', 'Nama samaran'),
+    act('Kembalikan', async S => {
+      need();
+      const r = await S.samar(st.pass, site(), st.kind || 'nama', st.pseudo || '', true);
+      show('Aslinya', r.text || 'Dilewati, ' + r.skipped);
+    }),
+    act('Buat bookmarklet', async S => { show('Bookmarklet (simpan sebagai alamat bookmark)', S.bookmarklet()); })
+  ].concat((extra || []).map(x => act(x[0], x[1])));
+  items.forEach(e => root.appendChild(e));
+  root.appendChild(p('Nama samaran mengurangi data asli yang bocor dari tempat yang kamu isi. Ini tidak melindungi KTP, NIK, atau foto selfie yang bocor. Layanan yang wajib nama asli (bank, verifikasi identitas, kurir) tetap harus diisi nama asli.', 'dim'));
+  root.appendChild(out);
+}
+
+function offlineHtml(src) {
+  const css = 'body{font-family:system-ui,sans-serif;max-width:640px;margin:0 auto;padding:16px;background:#e8f4ff;color:#0b2540}input,textarea,select,button{font:inherit;padding:10px;margin:4px 0;border:1px solid #9bb;border-radius:10px;width:100%;box-sizing:border-box}button{background:#fff;font-weight:700}button.pri{background:#ff8a00}.addr{font-family:monospace;word-break:break-all;font-size:13px}.item{border-top:1px solid #bcd;padding:8px 0}.dim{color:#40597a}';
+  return '<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Samar</title><style>' + css + '</style></head><body><h2>Samar</h2><div id="app"></div><script>' + src + '\n' + genUI.toString() + '\ngenUI(document.getElementById("app"), {}, async () => SAMAR, []);<\/script></body></html>';
+}
+
+async function loadCore() {
+  if (CORE) return CORE;
+  const r = await K('generator_src');
+  if (r.success) {
+    CORE = { api: new Function(r.src + '\nreturn SAMAR;')(), src: r.src };
+    return CORE;
+  }
+  if (r.need === 'bayar') {
+    alert(r.error + ' Isianmu tetap ada selama halaman ini tidak ditutup.');
+    await buy('aktivitas');
+    return null;
+  }
+  throw new Error(r.error);
+}
+
+async function downloadGen() {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([offlineHtml(CORE.src)], { type: 'text/html' }));
+  a.download = 'samar-generator.html';
+  a.click();
+}
+
+function paneGen() {
+  $('pane').innerHTML = '<h3>Generator privasi</h3><div id="genRoot"></div>';
+  genUI($('genRoot'), GENST, async () => { const c = await loadCore(); return c ? c.api : null; }, [['Unduh generator offline', downloadGen]]);
+}
+
 async function paneGrup() {
   if (GROUP_ID) return showGroup(GROUP_ID);
-
   const r = await K('group_mine');
   const link = id => location.origin + '/?g=' + id;
-
-  let h = '<h3>Grup Gosip</h3>' +
-    '<p class="dim">Pesan grup tersimpan di server tanpa enkripsi. Jeda kirim pesan 5 detik.</p>';
-
-  if (r.canCreate) {
-    h += '<div class="item"><b>Buat grup</b>' +
-      '<input id="gMax" inputmode="numeric" placeholder="Maksimal anggota (0 = tanpa batas)" value="5">' +
-      '<button class="pri" onclick="createGroup()">Buat grup dan link</button>' +
-      '<div id="gNew"></div></div>';
-  } else {
-    h += '<p class="dim">Pesan layanan Gosip untuk membuat grup. Link grup teman tetap bisa dibuka.</p>' +
-      '<button class="pri" onclick="buy(\'gosip\')">Pesan layanan Gosip</button>';
-  }
-
-  h += (r.groups || []).map(g =>
-    '<div class="item"><b>Grup ' + esc(g.id) + '</b> · ' +
-    g.count + (g.max ? '/' + g.max : '') + ' anggota · ' +
-    (g.locked
-      ? '<span class="bad">Terkunci menunggu pembayaran</span>'
-      : '<span class="ok">Aktif</span>') +
-    '<div class="addr">' + esc(link(g.id)) + '</div>' +
-    '<button onclick="copyText(\'' + link(g.id) + '\')">Salin link</button>' +
-    '<button class="pri" onclick="openGroup(\'' + g.id + '\')">Buka</button></div>'
-  ).join('');
-
+  let h = '<h3>Grup Gosip</h3><div class="item"><b>Berapa orang maksimal?</b><input id="gMax" inputmode="numeric" placeholder="0 = tanpa batas" value="5"><button class="pri" onclick="createGroup()">Buat link grup</button><div id="gNew"></div></div>';
+  h += (r.groups || []).map(g => '<div class="item"><b>Grup ' + esc(g.id) + '</b> <span class="badge ' + (g.active ? 'b-ok">Aktif' : 'b-pre">Belum dibayar') + '</span><br>' + g.count + (g.max ? '/' + g.max : '') + ' anggota<div class="addr">' + esc(link(g.id)) + '</div><button onclick="copyText(\'' + link(g.id) + '\')">Salin link</button><button class="pri" onclick="openGroup(\'' + g.id + '\')">Buka</button>' + (!g.active && g.mine ? '<button onclick="buy(\'gosip\')">Bayar untuk aktifkan</button>' : '') + '</div>').join('');
   $('pane').innerHTML = h;
 }
 
 async function createGroup() {
-  const input = $('gMax');
-  const r = await K('group_create', {
-    max: input ? input.value : '5'
-  });
-
-  if (!r.success) {
-    alert(r.error);
-    return;
-  }
-
+  const r = await K('group_create', { max: $('gMax').value });
+  if (!r.success) { alert(r.error); return; }
   const link = location.origin + '/?g=' + r.id;
-  const status = r.locked
-    ? '<p class="bad">Grup dibuat dan terkunci sampai pembayaran Bitcoin terkonfirmasi.</p>'
-    : '<p class="ok">Grup aktif. Bagikan link ini ke temanmu:</p>';
-
-  $('gNew').innerHTML = status +
-    '<div class="addr">' + esc(link) + '</div>' +
-    '<button onclick="copyText(\'' + link + '\')">Salin link</button>' +
-    '<button class="pri" onclick="openGroup(\'' + r.id + '\')">Buka grup</button>';
+  $('gNew').innerHTML = '<p class="ok">Link grup dibuat:</p><div class="addr">' + esc(link) + '</div><button onclick="copyText(\'' + link + '\')">Salin link</button><button onclick="openGroup(\'' + r.id + '\')">Buka grup</button>' + (r.active ? '<p class="ok">Grup aktif.</p>' : '<p class="dim">Grup belum bisa dipakai sampai dibayar ' + rp(ST.services.gosip.price) + '.</p><button class="pri" onclick="buy(\'gosip\')">Bayar sekarang</button>');
 }
 
 function openGroup(id) { GROUP_ID = id; openSheet('grup'); }
 
 async function showGroup(id) {
   const j = await K('group_join', { id });
-
-  if (!j.success) {
-    $('pane').innerHTML =
-      '<p class="bad">' + esc(j.error) + '</p>' +
-      '<button onclick="GROUP_ID=\'\';openSheet(\'grup\')">Kembali</button>';
-    return;
-  }
-
-  if (j.locked) {
-    $('pane').innerHTML =
-      '<h3>Grup ' + esc(id) + '</h3>' +
-      '<div class="lock">Grup terkunci. Akses anggota dan pesan dibuka setelah pembayaran Bitcoin terkonfirmasi.</div>' +
-      (j.canPay && j.orderId
-        ? '<p><button class="pri" onclick="resume(\'' + esc(j.orderId) + '\')">Lanjut bayar Bitcoin</button></p>'
-        : '<p class="dim">Pemilik grup sedang menyelesaikan pembayaran.</p>') +
-      '<p><button onclick="GROUP_ID=\'\';openSheet(\'grup\')">Kembali</button></p>';
-    return;
-  }
-
-  GM = { after: 0 };
-
-  $('pane').innerHTML =
-    '<h3>Grup ' + esc(id) + '</h3>' +
-    '<p class="dim">Jeda kirim 5 detik. Pesan tersimpan di server tanpa enkripsi.</p>' +
-    '<div id="gMsgs"></div>' +
-    '<textarea id="gIn" rows="2" placeholder="Tulis pesan"></textarea>' +
-    '<button class="pri" onclick="groupSend(\'' + id + '\')">Kirim</button>' +
-    '<span id="gWait" class="dim"></span>' +
-    '<p><button onclick="GROUP_ID=\'\';openSheet(\'grup\')">Daftar grup</button></p>';
-
+  if (!j.success) { $('pane').innerHTML = '<p class="bad">' + esc(j.error) + '</p><button onclick="GROUP_ID=\'\';openSheet(\'grup\')">Kembali</button>'; return; }
+  GM = { after: 0, active: j.active };
+  const setting = j.mine ? '<select id="gDel">' + [5, 10, 15, 20, 25, 30].map(s => '<option value="' + s + '"' + (s === j.delay ? ' selected' : '') + '>Jeda ' + s + ' detik</option>').join('') + '</select><button onclick="setDelay(\'' + id + '\')">Simpan jeda</button>' : '';
+  $('pane').innerHTML = '<h3>Grup ' + esc(id) + '</h3><p id="gState"></p><p class="dim">Pesan tersimpan di server tanpa enkripsi.</p>' + setting + '<div id="gMsgs"></div><textarea id="gIn" rows="2" placeholder="Tulis pesan"></textarea><button id="gSend" class="pri" onclick="groupSend(\'' + id + '\')">Kirim</button><span id="gWait" class="dim"></span><p><button onclick="GROUP_ID=\'\';openSheet(\'grup\')">Daftar grup</button></p>';
+  const paint = a => {
+    GM.active = a;
+    $('gState').innerHTML = a ? '<span class="ok">Grup aktif.</span>' : '<span class="bad">Grup belum aktif.</span> ' + (j.mine ? '<button class="pri" onclick="buy(\'gosip\')">Bayar untuk mengaktifkan</button>' : 'Menunggu pembuat grup membayar.');
+    $('gSend').disabled = !a;
+  };
+  paint(j.active);
   const pull = async () => {
     const r = await K('group_msgs', { id, after: GM.after });
     if (!r.success || !$('gMsgs')) return;
-
+    if (r.active !== GM.active) paint(r.active);
     r.messages.forEach(m => {
       GM.after = Math.max(GM.after, m.ts);
-
-      $('gMsgs').insertAdjacentHTML(
-        'beforeend',
-        '<div class="msg ' + (m.mine ? 'me' : '') + '">' +
-        '<small>' + (m.mine ? 'Kamu' : esc(m.n)) + '</small><br>' +
-        esc(m.text) + '</div>'
-      );
+      $('gMsgs').insertAdjacentHTML('beforeend', '<div class="msg ' + (m.mine ? 'me' : '') + '"><small>' + (m.mine ? 'Kamu' : esc(m.n)) + '</small><br>' + esc(m.text) + '</div>');
     });
   };
-
   await pull();
   grpTimer = setInterval(pull, 3000);
+}
+
+async function setDelay(id) {
+  const r = await K('group_set', { id, delay: $('gDel').value });
+  alert(r.success ? 'Jeda disimpan: ' + r.delay + ' detik.' : r.error);
 }
 
 async function groupSend(id) {
@@ -867,7 +920,7 @@ async function allRun(p) {
 
 function benefitHtml(incl) {
   const b = [];
-  if (incl.includes('aktivitas')) b.push('<button class="pri" onclick="openSheet(\'pesanan\')">Buka alat Aktivitas Baru</button>');
+  if (incl.includes('aktivitas')) b.push('<button class="pri" onclick="openSheet(\'pesanan\')">Buka alat Aktivitas Baru</button>', '<button class="pri" onclick="openSheet(\'gen\')">Buka Generator</button>');
   if (incl.includes('gosip')) b.push('<button class="pri" onclick="openSheet(\'grup\')">Buat grup Gosip</button>');
   if (incl.includes('cryptanalysis')) b.push('<button class="pri" onclick="openSheet(\'dm\')">Kirim tautan untuk dianalisa</button>');
   return '<p>' + b.join('') + '</p>';
@@ -906,7 +959,7 @@ async function clientAi() {
   $('caOut').textContent = r.success ? r.text : r.error;
 }
 
-loadStatus().then(async () => { K('sweep'); if (GQ && (await ensureAccount())) openGroup(GQ); });
+loadStatus().then(async () => { K('sweep'); if (GQ && (await ensureAccount())) openGroup(GQ); else if (new URLSearchParams(location.search).get('samar')) openSheet('gen'); });
 </script>
 </body>
 </html>
