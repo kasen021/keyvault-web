@@ -90,7 +90,7 @@ async function breachLookup(email) {
 async function groq(system, messages) {
   const key = process.env.GROQ_API_KEY;
   if (!key) return { error: 'GROQ_API_KEY belum diatur.' };
-  const models = [process.env.GROQ_MODEL, 'qwen/qwen3.8-27b', 'llama-3.3-70b-versatile'].filter(Boolean);
+  const models = [...new Set([process.env.GROQ_MODEL, 'openai/gpt-oss-120b', 'qwen/qwen3.8-27b'].filter(Boolean))];
   let last = 'AI tidak merespons.';
   for (const model of models) {
     const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {

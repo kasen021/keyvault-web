@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KeyVault Personal Encryption</title>
+<style>
+body{font-family:system-ui;background:#edf5ff;color:#102b49;max-width:650px;margin:30px auto;padding:16px}
+main{background:white;border-radius:16px;padding:20px}
+input,textarea,button{box-sizing:border-box;width:100%;padding:12px;margin:7px 0;border:1px solid #ccd8e5;border-radius:9px;font:inherit}
+button{background:#ff9800;font-weight:bold;cursor:pointer}
+textarea{min-height:110px}
+small{color:#53677c}
+</style>
+</head>
+<body>
+<main>
+<h2>KeyVault Personal Encryption</h2>
+<p>Enkripsi data pribadi langsung di perangkat.</p>
+
+<label>Nama lengkap / username / email</label>
+<textarea id="data" autocomplete="off"></textarea>
+
+<label>Kunci rahasia pribadi</label>
+<input id="password" type="password" autocomplete="new-password">
+
+<button id="encrypt">Enkripsi data</button>
+<button id="decrypt">Dekripsi data</button>
+
+<label>Hasil</label>
+<textarea id="output" readonly></textarea>
+<button id="copy">Salin hasil</button>
+<p id="status"></p>
+<small>
+AES-256-GCM · PBKDF2-SHA-256 · SHA-256D.
+Seluruh pemrosesan dilakukan di browser.
+Simpan kunci rahasia secara terpisah.
+</small>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+
+const hex = b => Array.from(new Uint8Array(b))
+ .map(x=>x.toString(16).padStart(2,'0')).join('');
+
+async function sha256(data){
+ return crypto.subtle.digest('SHA-256',data);
+}
+
+async function sha256d(data){
+ return sha256(await sha256(data));
+}
+
+async function derive(password,salt){
+ const material = await crypto.subtle.importKey(
+  'raw',enc.encode(password),'PBKDF2',false,['deriveKey']
+ );
+ return crypto.subtle.deriveKey({
+  name:'PBKDF2',
+  salt,
+  iterations:600000,
+  hash:'SHA-256'
+ },material,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+
+$('encrypt').onclick = async()=>{
+ try{
+  const value=$('data').value;
+  const password=$('password').value;
+  if(!value||password.length<12) throw Error('Isi data dan gunakan kunci minimal 12 karakter.');
+
+  const salt=crypto.getRandomValues(new Uint8Array(16));
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const key=await derive(password,salt);
+
+  const ciphertext=await crypto.subtle.encrypt(
+   {name:'AES-GCM',iv,tagLength:128},key,enc.encode(value)
+  );
+
+  const payload={
+   version:1,
+   algorithm:'AES-256-GCM',
+   kdf:'PBKDF2-SHA256-600000',
+   salt:hex(salt),
+   iv:hex(iv),
+   ciphertext:hex(ciphertext)
+  };
+
+  const fingerprint=hex(await sha256d(enc.encode(JSON.stringify(payload))));
+  payload.sha256d=fingerprint;
+
+  $('output').value=JSON.stringify(payload);
+  $('status').textContent='Enkripsi berhasil. Data asli tidak dikirim ke server.';
+ }catch(e){$('status').textContent=e.message;}
+};
+
+$('decrypt').onclick = async()=>{
+ try{
+  const p=JSON.parse($('output').value);
+  const password=$('password').value;
+  if(p.version!==1||p.algorithm!=='AES-256-GCM') throw Error('Format tidak dikenal.');
+
+  const check={...p};
+  delete check.sha256d;
+  const fingerprint=hex(await sha256d(enc.encode(JSON.stringify(check))));
+  if(fingerprint!==p.sha256d) throw Error('Integritas data gagal.');
+
+  const fromHex=s=>Uint8Array.from(s.match(/.{2}/g)||[],x=>parseInt(x,16));
+  const key=await derive(password,fromHex(p.salt));
+
+  const plain=await crypto.subtle.decrypt(
+   {name:'AES-GCM',iv:fromHex(p.iv),tagLength:128},
+   key,fromHex(p.ciphertext)
+  );
+
+  $('data').value=dec.decode(plain);
+  $('status').textContent='Dekripsi dan verifikasi berhasil.';
+ }catch(e){$('status').textContent='Gagal: '+e.message;}
+};
+
+$('copy').onclick=()=>navigator.clipboard.writeText($('output').value);
+</script>
+</body>
+</html>
