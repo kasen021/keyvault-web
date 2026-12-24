@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keyvault Secure Chat</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#10141c;color:#edf2f7;font:15px Arial,sans-serif;padding:20px}
+main{max-width:760px;margin:auto}
+h1{font-size:25px}
+h2{font-size:18px;margin-top:26px}
+p{color:#aab5c5;line-height:1.5}
+.panel{background:#1a2230;border:1px solid #344154;border-radius:12px;padding:16px;margin:16px 0}
+textarea{width:100%;min-height:120px;background:#0e1520;color:#edf2f7;border:1px solid #46546a;border-radius:8px;padding:12px;resize:vertical}
+input{width:100%;background:#0e1520;color:white;border:1px solid #46546a;border-radius:8px;padding:12px}
+button{background:#3978dc;color:white;border:0;border-radius:8px;padding:12px 16px;margin:8px 5px 8px 0;font-weight:bold}
+button.secondary{background:#46546a}
+label{display:block;margin:13px 0 7px}
+small{color:#aab5c5}
+.status{white-space:pre-wrap;color:#9de2ad;margin-top:10px}
+</style>
+</head>
+<body>
+<main>
+<h1>Keyvault Secure Chat</h1>
+<p>Enkripsi pesan sebelum dikirim melalui aplikasi chat, Gmail, atau Zoho Mail.</p>
+
+<section class="panel">
+<h2>1. Buat pasangan kunci</h2>
+<p>Kunci publik dibagikan kepada pengirim. Kunci privat hanya disimpan oleh pemiliknya.</p>
+<button id="generate">Buat Kunci RSA-3072</button>
+<label>Kunci Publik</label>
+<textarea id="publicKey" placeholder="Kunci publik akan muncul di sini"></textarea>
+<button id="copyPublic" class="secondary">Salin Kunci Publik</button>
+<label>Kunci Privat</label>
+<textarea id="privateKey" placeholder="Kunci privat akan muncul di sini"></textarea>
+<button id="copyPrivate" class="secondary">Salin Kunci Privat</button>
+<p><small>Simpan kunci privat secara aman. Jangan kirimkan kepada orang lain.</small></p>
+</section>
+
+<section class="panel">
+<h2>2. Enkripsi pesan</h2>
+<label>Kunci publik penerima</label>
+<textarea id="recipientKey" placeholder="Tempel kunci publik penerima"></textarea>
+<label>Pesan</label>
+<textarea id="plain" placeholder="Tulis pesan yang ingin dienkripsi"></textarea>
+<button id="encrypt">Enkripsi Pesan</button>
+<label>Pesan terenkripsi</label>
+<textarea id="encrypted" placeholder="Hasil enkripsi JSON"></textarea>
+<button id="copyEncrypted" class="secondary">Salin Hasil Enkripsi</button>
+</section>
+
+<section class="panel">
+<h2>3. Dekripsi pesan</h2>
+<label>Kunci privat milik penerima</label>
+<textarea id="decryptKey" placeholder="Tempel kunci privat milik penerima"></textarea>
+<label>Pesan terenkripsi</label>
+<textarea id="ciphertext" placeholder="Tempel JSON pesan terenkripsi"></textarea>
+<button id="decrypt">Dekripsi Pesan</button>
+<label>Pesan asli</label>
+<textarea id="result" readonly placeholder="Hasil dekripsi"></textarea>
+</section>
+
+<div class="status" id="status" role="status"></div>
+<p><small>Kriptografi: RSA-OAEP 3072-bit, SHA-256, AES-256-GCM. Enkripsi dan dekripsi dilakukan di browser. Server tidak menerima pesan atau kunci privat.</small></p>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+
+function b64(bytes){
+  let s='';
+  for(const b of new Uint8Array(bytes)) s+=String.fromCharCode(b);
+  return btoa(s);
+}
+function unb64(s){
+  return Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+}
+function pem(type,data){
+  const lines=data.match(/.{1,64}/g)||[];
+  return `-----BEGIN ${type}-----\n${lines.join('\n')}\n-----END ${type}-----`;
+}
+function pemData(value){
+  return value.replace(/-----BEGIN [^-]+-----|-----END [^-]+-----|\s/g,'');
+}
+function status(message){$('status').textContent=message}
+async function copy(id){
+  const value=$(id).value;
+  if(!value) throw new Error('Tidak ada isi untuk disalin.');
+  await navigator.clipboard.writeText(value);
+  status('Berhasil disalin.');
+}
+
+$('generate').onclick=async()=>{
+ try{
+  status('Membuat pasangan kunci...');
+  const pair=await crypto.subtle.generateKey(
+   {name:'RSA-OAEP',modulusLength:3072,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},
+   true,['encrypt','decrypt']
+  );
+  const pub=await crypto.subtle.exportKey('spki',pair.publicKey);
+  const priv=await crypto.subtle.exportKey('pkcs8',pair.privateKey);
+  $('publicKey').value=pem('PUBLIC KEY',b64(pub));
+  $('privateKey').value=pem('PRIVATE KEY',b64(priv));
+  status('Pasangan kunci berhasil dibuat.');
+ }catch(e){status('Gagal membuat kunci: '+e.message)}
+};
+
+$('encrypt').onclick=async()=>{
+ try{
+  const recipient=$('recipientKey').value.trim();
+  const message=$('plain').value;
+  if(!recipient||!message) throw new Error('Kunci publik dan pesan wajib diisi.');
+  const pub=await crypto.subtle.importKey(
+   'spki',unb64(pemData(recipient)),
+   {name:'RSA-OAEP',hash:'SHA-256'},false,['encrypt']
+  );
+  const aes=await crypto.subtle.generateKey({name:'AES-GCM',length:256},true,['encrypt']);
+  const raw=await crypto.subtle.exportKey('raw',aes);
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv},aes,enc.encode(message));
+  const wrapped=await crypto.subtle.encrypt({name:'RSA-OAEP'},pub,raw);
+  $('encrypted').value=JSON.stringify({
+   format:'KEYVAULT-SECURE-CHAT',
+   version:1,
+   algorithm:'RSA-OAEP-3072+AES-256-GCM',
+   wrappedKey:b64(wrapped),
+   iv:b64(iv),
+   ciphertext:b64(encrypted)
+  },null,2);
+  status('Pesan berhasil dienkripsi untuk pemilik kunci publik tersebut.');
+ }catch(e){status('Enkripsi gagal: '+e.message)}
+};
+
+$('decrypt').onclick=async()=>{
+ try{
+  const privatePem=$('decryptKey').value.trim();
+  const payload=JSON.parse($('ciphertext').value);
+  if(payload.format!=='KEYVAULT-SECURE-CHAT'||payload.version!==1)
+   throw new Error('Format pesan tidak dikenali.');
+  const priv=await crypto.subtle.importKey(
+   'pkcs8',unb64(pemData(privatePem)),
+   {name:'RSA-OAEP',hash:'SHA-256'},false,['decrypt']
+  );
+  const raw=await crypto.subtle.decrypt(
+   {name:'RSA-OAEP'},priv,unb64(payload.wrappedKey)
+  );
+  const aes=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']);
+  const plaintext=await crypto.subtle.decrypt(
+   {name:'AES-GCM',iv:unb64(payload.iv)},aes,unb64(payload.ciphertext)
+  );
+  $('result').value=dec.decode(plaintext);
+  status('Pesan berhasil didekripsi dan autentikasi AES-GCM valid.');
+ }catch(e){
+  $('result').value='';
+  status('Dekripsi gagal. Periksa kunci privat dan pesan terenkripsi. '+e.message);
+ }
+};
+
+$('copyPublic').onclick=()=>copy('publicKey').catch(e=>status(e.message));
+$('copyPrivate').onclick=()=>copy('privateKey').catch(e=>status(e.message));
+$('copyEncrypted').onclick=()=>copy('encrypted').catch(e=>status(e.message));
+</script>
+</body>
+</html>

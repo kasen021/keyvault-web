@@ -13,6 +13,10 @@
   ],
   "routes": [
     {
+      "src": "/secure-chat.html",
+      "dest": "/public/secure-chat.html"
+    },
+    {
       "src": "/zxcvbn.js",
       "dest": "/public/zxcvbn.js"
     },
@@ -23,6 +27,10 @@
     {
       "src": "/api/konsul",
       "dest": "/api/konsul.js"
+    },
+    {
+      "src": "/generator.html",
+      "dest": "/public/generator.html"
     },
     {
       "src": "/",
