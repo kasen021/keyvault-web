@@ -96,11 +96,5 @@
       "src": "/vaultcrypto.js",
       "dest": "/public/vaultcrypto.js"
     }
-  ],
-  "crons": [
-    {
-      "path": "/api/konsul",
-      "schedule": "0 3 * * *"
-    }
   ]
 }

@@ -725,21 +725,6 @@ async function checkOrder(o, cache) {
   return o;
 }
 
-async function sweepOrders() {
-  const open = await jget('konsul:open', []);
-  const cache = {};
-  let paid = 0;
-  const live = [];
-  for (const id of open.slice(-80)) {
-    const o = await jget('konsul:order:' + id, null);
-    if (!o || o.status !== 'menunggu') continue;
-    await checkOrder(o, cache);
-    if (o.status === 'lunas') paid++;
-    else if (Date.now() - o.ts < 3 * DAY) live.push(id);
-  }
-  await jset('konsul:open', live);
-  return { success: true, checked: open.length, paid };
-}
 
 async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
@@ -754,31 +739,6 @@ async function handler(req, res) {
     return ok({ services: publicServices(), btc: !!process.env.BTC_MAIN, hibp: !!process.env.HIBP_KEY, owner: ownerAddr(), me: me ? { address: me, owner } : null });
   }
 
-  if (act === 'sweep') {
-    const got = await redis.set('konsul:sweep', '1', { ex: 45, nx: true });
-    if (!got) return ok({ skipped: true });
-    const op = await jget('konsul:open', []);
-    if (!op.length) return ok({ checked: 0, paid: 0 });
-    return res.status(200).json(await sweepOrders());
-  }
-
-  if (act === 'cron_check') {
-    const sec = process.env.CRON_SECRET || '';
-    if (!sec || !okSec(body.secret || '', sec)) return fail(403, 'Tidak diizinkan.');
-    const open = await jget('konsul:open', []);
-    const cache = {};
-    let paid = 0;
-    const live = [];
-    for (const id of open.slice(-80)) {
-      const o = await jget('konsul:order:' + id, null);
-      if (!o || o.status !== 'menunggu') continue;
-      await checkOrder(o, cache);
-      if (o.status === 'lunas') paid++;
-      else if (Date.now() - o.ts < 3 * DAY) live.push(id);
-    }
-    await jset('konsul:open', live);
-    return ok({ checked: open.length, paid });
-  }
 
   if (act === 'order_create') {
     const s = SERVICES[body.service];
@@ -1164,14 +1124,9 @@ async function handler(req, res) {
   return fail(400, 'Aksi tidak dikenal.');
 }
 
-const guarded = withAuth(handler, ['status', 'cron_check', 'sweep']);
+const guarded = withAuth(handler, ['status']);
 
 export default async function entry(req, res) {
-  if (req.method === 'GET') {
-    const sec = process.env.CRON_SECRET || '';
-    if (!sec || !okSec(String(req.headers['authorization'] || ''), 'Bearer ' + sec)) return res.status(403).json({ success: false, error: 'Tidak diizinkan.' });
-    return res.status(200).json(await sweepOrders());
-  }
   return guarded(req, res);
 }
 
