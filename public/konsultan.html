@@ -222,7 +222,7 @@ function paneBayar() {
   const o = curOrder;
   if (!o) { $('pane').innerHTML = ''; return; }
   const btc = (o.sat / 1e8).toFixed(8);
-  $('pane').innerHTML = '<h3>Bayar ' + esc(o.name) + '</h3><p>Harga ' + rp(o.price) + '. Kirim tepat <b>' + o.sat.toLocaleString('id-ID') + ' sat</b> (' + btc + ' BTC) ke alamat ini:</p><div class="addr">' + esc(o.btc) + '</div><p><a href="bitcoin:' + esc(o.btc) + '?amount=' + btc + '">Buka di dompet Bitcoin</a></p><p><button onclick="copyText(\'' + o.btc + '\')">Salin alamat</button><button onclick="copyText(\'' + btc + '\')">Salin jumlah BTC</button></p><p class="dim">Kamu hanya mengirim dari dompetmu sendiri. Situs ini tidak pernah meminta private key atau WIF. Pembayaran dikenali otomatis dari alamat dan jumlah yang tepat. Kirim dari dompet pribadi, karena bursa memotong biaya penarikan sehingga jumlahnya tidak tepat dan tidak dikenali.</p><p id="payStat" class="dim">Menunggu pembayaran…</p>';
+  $('pane').innerHTML = '<h3>Bayar ' + esc(o.name) + '</h3><p>Harga ' + rp(o.price) + '. Kirim tepat <b>' + o.sat.toLocaleString('id-ID') + ' sat</b> (' + btc + ' BTC) ke alamat ini:</p><div class="addr">' + esc(o.btc) + '</div><p><a href="bitcoin:' + esc(o.btc) + '?amount=' + btc + '">Buka di dompet Bitcoin</a></p><p><button onclick="copyText(\'' + o.btc + '\')">Salin alamat</button><button onclick="copyText(\'' + btc + '\')">Salin jumlah BTC</button><button onclick="payOther(curOrder)">Bayar cara lain (GoPay, OVO, tunai)</button></p><p class="dim">Kamu hanya mengirim dari dompetmu sendiri. Situs ini tidak pernah meminta private key atau WIF. Pembayaran dikenali otomatis dari alamat dan jumlah yang tepat. Kirim dari dompet pribadi, karena bursa memotong biaya penarikan sehingga jumlahnya tidak tepat dan tidak dikenali.</p><p id="payStat" class="dim">Menunggu pembayaran…</p>';
   const check = async () => {
     const r = await K('order_check', { id: o.id });
     if (!r.success) return;
@@ -315,7 +315,7 @@ async function loadMean() {
 async function logout() { await api('akun', { action: 'logout' }); await loadStatus(); closeSheet(); }
 
 async function paneOwner() {
-  $('pane').innerHTML = '<p><button class="pri" onclick="openAi(\'\')">✦ Alat AI</button><button onclick="paneDm(\'\')">Kotak masuk DM</button></p><div id="ordList"><p class="dim">Memuat pesanan…</p></div>';
+  $('pane').innerHTML = '<p><button class="pri" onclick="openAi(\'\')">✦ Alat AI</button><button onclick="giveGen()">Unduh generator untuk klien</button><button onclick="paneDm(\'\')">Kotak masuk DM</button></p><div id="ordList"><p class="dim">Memuat pesanan…</p></div>';
   const r = await K('owner_orders');
   $('ordList').innerHTML = '<h3>Pesanan masuk</h3>' + ((r.orders || []).map(o => '<div class="item"><b>' + esc(o.name) + '</b> · ' + rp(o.price) + ' · <span class="' + (o.status === 'lunas' ? 'ok' : 'dim') + '">' + esc(o.status) + '</span><div class="addr">' + esc(o.buyer) + '</div><textarea id="res-' + o.id + '" rows="2" placeholder="Hasil untuk pembeli (terkunci sampai lunas)">' + esc(o.result) + '</textarea><button onclick="deliver(\'' + o.id + '\')">Simpan hasil</button>' + (o.status !== 'lunas' ? '<button onclick="ownerPaid(\'' + o.id + '\')">Tandai lunas</button>' : '') + '<button onclick="paneDm(\'' + o.buyer + '\')">DM</button></div>').join('') || '<p class="dim">Belum ada pesanan.</p>');
 }
@@ -344,7 +344,7 @@ function paneAi() {
     body = '<input id="gN" inputmode="numeric" placeholder="Perkiraan jumlah anggota"><input id="gA" inputmode="numeric" placeholder="Persen anggota aktif bersamaan" value="30"><input id="gR" inputmode="numeric" placeholder="Pesan per menit yang masih nyaman dibaca" value="20"><div id="gOut"></div>';
     btns = '<button onclick="gosipHitung()">Hitung</button><button class="pri" onclick="gosipDraft()">Draf balasan (AI)</button>';
   } else {
-    body = '<input id="fUrl" placeholder="Tautan situs, aplikasi, atau repositori GitHub" autocomplete="off">';
+    body = '<input id="fUrl" placeholder="Tautan situs, repositori, profil sosmed, atau email" autocomplete="off">';
     btns = '<button class="pri" onclick="cryptSend()">Analisa</button>';
     ph = 'Tempel kode atau deskripsi sistem';
   }
@@ -658,10 +658,10 @@ function genUI(root, st, ensure, extra) {
     field('user', 'Username (opsional)'),
     area('note', 'Data lain yang mau disimpan (opsional)'),
     field('site', 'Situs tujuan, misalnya tokopedia.com'),
-    act('Samarkan untuk formulir', async S => {
+    act('Enkripsi untuk formulir', async S => {
       need();
       const host = site();
-      for (const [k, v, label] of [['nama', st.nama, 'Nama samaran'], ['user', st.user, 'Username samaran']]) {
+      for (const [k, v, label] of [['nama', st.nama, 'Nama terenkripsi'], ['user', st.user, 'Username terenkripsi']]) {
         if (!v) continue;
         const r = await S.samar(st.pass, host, k, v, false);
         show(label + ' untuk ' + host, r.text || 'Dilewati, ' + r.skipped);
@@ -682,9 +682,9 @@ function genUI(root, st, ensure, extra) {
       show('Username', data.username || '-');
       show('Catatan', data.catatan || '-');
     }),
-    p('Kembalikan nama samaran (isi situs tujuan di atas)'),
+    p('Kembalikan nama terenkripsi (isi situs tujuan di atas)'),
     kind,
-    field('pseudo', 'Nama samaran'),
+    field('pseudo', 'Nama terenkripsi'),
     act('Kembalikan', async S => {
       need();
       const r = await S.samar(st.pass, site(), st.kind || 'nama', st.pseudo || '', true);
@@ -693,13 +693,164 @@ function genUI(root, st, ensure, extra) {
     act('Buat bookmarklet', async S => { show('Bookmarklet (simpan sebagai alamat bookmark)', S.bookmarklet()); })
   ].concat((extra || []).map(x => act(x[0], x[1])));
   items.forEach(e => root.appendChild(e));
-  root.appendChild(p('Nama samaran mengurangi data asli yang bocor dari tempat yang kamu isi. Ini tidak melindungi KTP, NIK, atau foto selfie yang bocor. Layanan yang wajib nama asli (bank, verifikasi identitas, kurir) tetap harus diisi nama asli.', 'dim'));
+  root.appendChild(p('Di bank, verifikasi identitas, dan kurir, isi nama asli.', 'dim'));
   root.appendChild(out);
+  genMore(root, st, ensure);
+}
+
+function genMore(root, st, ensure) {
+  const mk = (tag, props, kids) => { const e = document.createElement(tag); Object.assign(e, props || {}); (kids || []).forEach(k => e.appendChild(k)); return e; };
+  const enc = new TextEncoder();
+  const dec = new TextDecoder();
+  const b64 = b => { const a = new Uint8Array(b); let s = ''; for (let i = 0; i < a.length; i++) s += String.fromCharCode(a[i]); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+  const un = s => Uint8Array.from(atob(String(s).trim().replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+  const area = ph => mk('textarea', { placeholder: ph, rows: 3 });
+  const result = () => mk('div', { className: 'item' });
+  const note = t => mk('p', { className: 'dim', textContent: t });
+  const sec = (title, kids) => root.appendChild(mk('details', {}, [mk('summary', { textContent: title })].concat(kids)));
+  const show = (box, title, value) => {
+    const c = mk('button', { textContent: 'Salin' });
+    c.onclick = () => navigator.clipboard.writeText(value).then(() => { c.textContent = 'Tersalin'; });
+    box.appendChild(mk('div', { className: 'item' }, [mk('b', { textContent: title }), mk('div', { className: 'addr', textContent: value }), c]));
+  };
+  const btn = (label, box, fn, free) => {
+    const b = mk('button', { textContent: label, className: 'pri' });
+    b.onclick = async () => {
+      box.textContent = 'Memproses…';
+      try {
+        const S = free ? true : await ensure();
+        box.textContent = '';
+        if (S) await fn(S);
+      } catch (e) { box.textContent = e.message || 'Gagal. Periksa isian dan kata sandi.'; }
+    };
+    return b;
+  };
+  const pass = () => { if ((st.pass || '').length < 10) throw new Error('Isi kata sandi pribadi di atas, minimal 10 karakter.'); return st.pass; };
+  const keyIn = area('Tempel kunci pribadi terkunci milikmu');
+  keyIn.value = st.priv || '';
+  keyIn.oninput = () => { st.priv = keyIn.value; };
+  const priv = async S => {
+    if (!(st.priv || '').trim()) throw new Error('Buat atau tempel kunci pribadi di bagian Kunci identitas.');
+    return JSON.parse(await S.open(pass(), st.priv));
+  };
+  const aesFrom = async bits => {
+    const base = await crypto.subtle.importKey('raw', bits, 'HKDF', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: enc.encode('samar-pesan') }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  };
+
+  const o1 = result();
+  sec('Kunci identitas', [note('Kunci publik dibagikan, misalnya di bio. Kunci pribadi terkunci dengan kata sandimu.'), keyIn, btn('Buat kunci identitas', o1, async S => {
+    const p = pass();
+    const s = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    const e = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+    const pub = b64(await crypto.subtle.exportKey('raw', s.publicKey)) + '.' + b64(await crypto.subtle.exportKey('raw', e.publicKey));
+    const locked = await S.seal(p, JSON.stringify({ s: await crypto.subtle.exportKey('jwk', s.privateKey), e: await crypto.subtle.exportKey('jwk', e.privateKey) }));
+    st.priv = locked;
+    keyIn.value = locked;
+    show(o1, 'Kunci publik (bagikan)', pub);
+    show(o1, 'Kunci pribadi terkunci (simpan)', locked);
+  }), o1]);
+
+  const o2 = result();
+  const msg = area('Data yang mau ditandai asli, misalnya nama lengkap dan akun resmimu');
+  sec('Tandai data asli', [msg, btn('Tanda tangani', o2, async S => {
+    const k = await priv(S);
+    const key = await crypto.subtle.importKey('jwk', k.s, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+    const data = enc.encode(JSON.stringify({ t: msg.value, at: new Date().toISOString() }));
+    const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, data);
+    show(o2, 'Bukti asli', 'SV1.' + b64(data) + '.' + b64(sig));
+  }), o2]);
+
+  const o3 = result();
+  const vpub = area('Kunci publik pemilik (dari bio atau sumber tepercaya)');
+  const vtok = area('Bukti asli (SV1...)');
+  sec('Cek asli atau palsu', [vpub, vtok, btn('Cek', o3, async () => {
+    const parts = vtok.value.trim().split('.');
+    if (parts[0] !== 'SV1' || parts.length !== 3) throw new Error('Format bukti tidak dikenal.');
+    const key = await crypto.subtle.importKey('raw', un(vpub.value.trim().split('.')[0]), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+    const data = un(parts[1]);
+    const good = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, un(parts[2]), data);
+    if (!good) { o3.textContent = 'PALSU: isinya diubah atau bukan dari pemilik kunci ini.'; return; }
+    const d = JSON.parse(dec.decode(data));
+    show(o3, 'ASLI, ditandai ' + new Date(d.at).toLocaleString('id-ID'), d.t);
+  }, true), o3]);
+
+  const o4 = result();
+  const rpub = area('Kunci publik penerima');
+  const secret = area('Pesan yang mau dirahasiakan');
+  const inbox = area('Pesan rahasia yang diterima (PR1...)');
+  sec('Tukar pesan rahasia', [rpub, secret, btn('Enkripsi untuk penerima', o4, async () => {
+    const theirs = await crypto.subtle.importKey('raw', un(rpub.value.trim().split('.')[1] || ''), { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+    const eph = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+    const key = await aesFrom(await crypto.subtle.deriveBits({ name: 'ECDH', public: theirs }, eph.privateKey, 256));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(secret.value));
+    show(o4, 'Pesan rahasia (kirim lewat aplikasi apa pun)', 'PR1.' + b64(await crypto.subtle.exportKey('raw', eph.publicKey)) + '.' + b64(iv) + '.' + b64(ct));
+  }), inbox, btn('Buka pesan', o4, async S => {
+    const parts = inbox.value.trim().split('.');
+    if (parts[0] !== 'PR1' || parts.length !== 4) throw new Error('Format pesan tidak dikenal.');
+    const k = await priv(S);
+    const mine = await crypto.subtle.importKey('jwk', k.e, { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']);
+    const theirs = await crypto.subtle.importKey('raw', un(parts[1]), { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+    const key = await aesFrom(await crypto.subtle.deriveBits({ name: 'ECDH', public: theirs }, mine, 256));
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: un(parts[2]) }, key, un(parts[3]));
+    show(o4, 'Isi pesan', dec.decode(plain));
+  }), o4]);
+
+  const exif = buf => {
+    const v = new DataView(buf);
+    const r = {};
+    if (v.byteLength < 4 || v.getUint16(0) !== 0xFFD8) return r;
+    let p = 2;
+    while (p + 10 < v.byteLength) {
+      const m = v.getUint16(p);
+      if ((m & 0xFF00) !== 0xFF00) break;
+      if (m === 0xFFE1 && v.getUint32(p + 4) === 0x45786966) {
+        const t = p + 10;
+        const le = v.getUint16(t) === 0x4949;
+        const u16 = o => v.getUint16(t + o, le);
+        const u32 = o => v.getUint32(t + o, le);
+        const str = (o, n) => { let s = ''; for (let i = 0; i < n - 1; i++) s += String.fromCharCode(v.getUint8(t + o + i)); return s.trim(); };
+        const ifd = (o, fn) => { const n = u16(o); for (let i = 0; i < n; i++) { const e = o + 2 + i * 12; fn(u16(e), u32(e + 4), e + 8); } };
+        const text = (c, at) => str(c > 4 ? u32(at) : at, c);
+        const deg = at => { const o = u32(at); const q = i => u32(o + i * 8) / (u32(o + i * 8 + 4) || 1); return q(0) + q(1) / 60 + q(2) / 3600; };
+        let sub = 0, gps = 0, la, lo, laR, loR;
+        ifd(u32(4), (tag, c, at) => { if (tag === 0x010F) r.merek = text(c, at); if (tag === 0x0110) r.model = text(c, at); if (tag === 0x8769) sub = u32(at); if (tag === 0x8825) gps = u32(at); });
+        if (sub) ifd(sub, (tag, c, at) => { if (tag === 0x9003) r.waktu = text(c, at); });
+        if (gps) ifd(gps, (tag, c, at) => { if (tag === 1) laR = String.fromCharCode(v.getUint8(t + at)); if (tag === 2) la = deg(at); if (tag === 3) loR = String.fromCharCode(v.getUint8(t + at)); if (tag === 4) lo = deg(at); });
+        if (la !== undefined && lo !== undefined) r.lokasi = (laR === 'S' ? -la : la).toFixed(6) + ', ' + (loR === 'W' ? -lo : lo).toFixed(6);
+        break;
+      }
+      p += 2 + v.getUint16(p + 2);
+    }
+    return r;
+  };
+  const o5 = result();
+  const files = mk('input', { type: 'file', multiple: true, accept: 'image/*' });
+  const only = mk('input', { type: 'checkbox' });
+  only.style.width = 'auto';
+  sec('Metadata foto', [files, mk('label', {}, [only, document.createTextNode(' Hanya foto 30 hari terakhir')]), btn('Baca dan bersihkan', o5, async () => {
+    let count = 0;
+    for (const f of files.files) {
+      let m = {};
+      try { m = exif(await f.slice(0, 262144).arrayBuffer()); } catch (e) { m = {}; }
+      const when = (m.waktu && Date.parse(m.waktu.replace(/^(\d{4}):(\d{2}):(\d{2}) /, '$1-$2-$3T'))) || f.lastModified;
+      if (only.checked && Date.now() - when > 30 * 86400000) continue;
+      count++;
+      const bmp = await createImageBitmap(f);
+      const c = mk('canvas', { width: bmp.width, height: bmp.height });
+      c.getContext('2d').drawImage(bmp, 0, 0);
+      const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.92));
+      const a = mk('a', { textContent: 'Unduh versi tanpa metadata', href: URL.createObjectURL(blob), download: 'bersih-' + f.name.replace(/\.[^.]+$/, '') + '.jpg' });
+      o5.appendChild(mk('div', { className: 'item' }, [mk('b', { textContent: f.name }), mk('div', { textContent: 'Waktu: ' + new Date(when).toLocaleString('id-ID') }), mk('div', { textContent: 'Perangkat: ' + ([m.merek, m.model].filter(Boolean).join(' ') || 'tidak tercatat') }), mk('div', { textContent: 'Lokasi: ' + (m.lokasi || 'tidak tercatat') }), a]));
+    }
+    if (!count) o5.textContent = 'Tidak ada foto yang cocok.';
+  }), o5]);
 }
 
 function offlineHtml(src) {
   const css = 'body{font-family:system-ui,sans-serif;max-width:640px;margin:0 auto;padding:16px;background:#e8f4ff;color:#0b2540}input,textarea,select,button{font:inherit;padding:10px;margin:4px 0;border:1px solid #9bb;border-radius:10px;width:100%;box-sizing:border-box}button{background:#fff;font-weight:700}button.pri{background:#ff8a00}.addr{font-family:monospace;word-break:break-all;font-size:13px}.item{border-top:1px solid #bcd;padding:8px 0}.dim{color:#40597a}';
-  return '<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Samar</title><style>' + css + '</style></head><body><h2>Samar</h2><div id="app"></div><script>' + src + '\n' + genUI.toString() + '\ngenUI(document.getElementById("app"), {}, async () => SAMAR, []);<\/script></body></html>';
+  return '<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Samar</title><style>' + css + '</style></head><body><h2>Samar</h2><div id="app"></div><script>' + src + '\n' + genUI.toString() + '\n' + genMore.toString() + '\ngenUI(document.getElementById("app"), {}, async () => SAMAR, []);<\/script></body></html>';
 }
 
 async function loadCore() {
@@ -722,6 +873,17 @@ async function downloadGen() {
   a.href = URL.createObjectURL(new Blob([offlineHtml(CORE.src)], { type: 'text/html' }));
   a.download = 'samar-generator.html';
   a.click();
+}
+
+async function payOther(o) {
+  const r = await K('dm_send', { text: 'Saya mau bayar pesanan ' + o.id + ' (' + o.name + ', ' + rp(o.price) + ') dengan cara lain.' });
+  alert(r.success ? 'Terkirim ke pemilik. Setelah dibayar, pemilik menandai lunas.' : r.error);
+  if (r.success) openSheet('dm');
+}
+
+async function giveGen() {
+  const c = await loadCore();
+  if (c) downloadGen();
 }
 
 function paneGen() {

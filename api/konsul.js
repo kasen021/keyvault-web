@@ -64,7 +64,7 @@ const PROMPTS = {
   aktivitas: PLAIN + ' Kamu menyusun ringkasan dan balasan untuk layanan Aktivitas Baru. Kamu menerima temuan hasil pemeriksaan yang sudah dihitung oleh aturan, hasil cek kebocoran email, dan catatan. Tugasmu hanya merangkum dan menulis balasan.' + DATA_ONLY + ' Susun: Jawaban atas keluhan (2 sampai 4 kalimat yang menyebut detail keluhan: platform, waktu, kejadian). Temuan dari data (hanya yang ada). Yang harus dilakukan dulu (maksimal 5 langkah berurutan, sebut akunnya). Draf balasan untuk klien (maksimal 5 kalimat). Jika tidak ada keluhan yang ditulis, lewati bagian pertama.',
   gosip: PLAIN + ' Kamu menulis balasan untuk klien layanan Gosip. Kamu menerima hasil hitungan batas anggota dan jeda yang sudah dihitung. Pakai angka itu apa adanya dan jangan membuat angka lain. Layanan masih pre-order, jangan menjanjikan fitur yang belum ada. Tulis balasan maksimal 5 kalimat yang menyebut jeda dan batas anggota, dan jelaskan alasannya dalam satu kalimat.',
   ringkas: PLAIN + ' Kamu merangkum percakapan pemilik layanan dengan klien. Pakai kata-kata klien dan jangan menambah hal yang tidak disebut. Keluarkan persis urutan ini: Masalah klien (maksimal 3 kalimat). Layanan yang cocok (satu dari Aktivitas Baru, Gosip, Cryptanalysis, dengan alasan satu kalimat). Data yang sudah ada. Data yang belum ada dan harus diminta. Langkah berikutnya untuk pemilik (maksimal 3).',
-  cryptanalysis: 'Kamu analis kriptografi dan keamanan sistem. Boleh memakai istilah teknis. SAI-288 adalah algoritma Ratchet, bukan hash, dan tidak dipakai untuk enkripsi. Tanpa puisi, tanpa kiasan, tanpa tawaran, tanpa pertanyaan balik, tanpa tanda pagar atau huruf tebal. Susun jawaban: 1) Deskripsi singkat sistem. 2) Rating Keamanan X/10 dan alasannya. 3) Diagnosa kriptografi dan semua jenis kriptografi yang dipakai. 4) Bug atau kelemahan kode bila sumber kode tersedia, sebut lokasinya. 5) Saran keamanan berurutan. Hanya baca dan analisa, jangan menulis ulang kode. Jika ada hasil pemindaian pasif dengan skor, pakai skor itu sebagai Rating Keamanan dan jangan menghitung ulang; tambahkan diagnosa kriptografi (TLS, sandi, hash, penyimpanan kunci) hanya dari data yang ada. Jika yang diberikan adalah nama aplikasi terkenal tanpa kode, jawab dari pengetahuan umum dan beri label "pengetahuan umum, belum diverifikasi terhadap versi terbaru"; jangan menyebut nomor CVE kecuali kamu yakin, kalau ragu tulis "perlu dicek di database CVE". Jangan menebak hal yang tidak terlihat dari bahan yang diberikan, sebut bahan apa yang kurang.',
+  cryptanalysis: 'Kamu analis kriptografi dan keamanan sistem. Boleh memakai istilah teknis. SAI-288 adalah algoritma Ratchet, bukan hash, dan tidak dipakai untuk enkripsi. Tanpa puisi, tanpa kiasan, tanpa tawaran, tanpa pertanyaan balik, tanpa tanda pagar atau huruf tebal. Susun jawaban: 1) Deskripsi singkat sistem. 2) Rating Keamanan X/10 dan alasannya. 3) Diagnosa kriptografi dan semua jenis kriptografi yang dipakai. 4) Bug atau kelemahan kode bila sumber kode tersedia, sebut lokasinya. 5) Saran keamanan berurutan. Hanya baca dan analisa, jangan menulis ulang kode. Untuk tautan media sosial dan email, jelaskan kriptografi yang melindungi sambungan dan pengiriman (TLS, sandi, HSTS, MTA-STS, DNSSEC) dari data terukur, lalu enkripsi isi pesan di platform itu dari pengetahuan umum dengan keterangan perlu dicek di pengumuman resmi terbaru. Jika ada hasil pemindaian pasif dengan skor, pakai skor itu sebagai Rating Keamanan dan jangan menghitung ulang; tambahkan diagnosa kriptografi (TLS, sandi, hash, penyimpanan kunci) hanya dari data yang ada. Jika yang diberikan adalah nama aplikasi terkenal tanpa kode, jawab dari pengetahuan umum dan beri label "pengetahuan umum, belum diverifikasi terhadap versi terbaru"; jangan menyebut nomor CVE kecuali kamu yakin, kalau ragu tulis "perlu dicek di database CVE". Jangan menebak hal yang tidak terlihat dari bahan yang diberikan, sebut bahan apa yang kurang.',
   client: PLAIN + ' Kamu membantu klien layanan Aktivitas Baru memahami dan merapikan hasil pemeriksaan akunnya sendiri. Kamu menerima hasil pemeriksaan (jika ada) dan catatan klien.' + DATA_ONLY + ' Jangan minta password. Susun: Jawaban atas keluhanmu (2 sampai 4 kalimat yang menyebut detail yang kamu tulis). Yang paling mendesak (maksimal 3 langkah berurutan, sebut akunnya). Yang bisa menyusul.'
 };
 
@@ -999,16 +999,36 @@ async function inner(req, res) {
     }
     if (tool === 'ringkas') {
       if (!ADDR.test(String(body.peer || ''))) return fail(400, 'Buka percakapan klien dulu.');
-    } else if (!text.trim() && !ctx) {
+    } else if (!text.trim() && !ctx && !String(f.url || body.url || '').trim()) {
       return fail(400, 'Isi pesan.');
     }
     let scanText = '';
-    const url = String(f.url || body.url || '').trim();
-    if (tool === 'cryptanalysis' && url) {
-      const sc = await scanTarget(url);
-      if (sc.error) return fail(400, sc.error);
-      ctx += sc.text + '\n\n';
-      scanText = sc.summary;
+    if (tool === 'cryptanalysis') {
+      const field = String(f.url || body.url || '').trim();
+      const raw = (field + (text.length < 300 ? ' ' + text : '')).trim();
+      const found = raw.match(/https?:\/\/[^\s<>"']+|[^\s<>"'@\/]+@[^\s<>"'@]+\.[a-z]{2,}|\b(?:www\.)?(?:instagram|facebook|tiktok|x|twitter|github)\.com\/[^\s<>"']+/gi) || [];
+      if (field && !found.length) found.push(field);
+      const lines = [];
+      for (const it of Array.from(new Set(found)).slice(0, 3)) {
+        if (it.indexOf('@') > 0 && !/^https?:/i.test(it)) {
+          const dom = it.split('@')[1].toLowerCase();
+          const d = await domainRating(dom).catch(() => null);
+          const line = d ? 'Kriptografi dan keamanan email domain ' + d.domain + ': ' + d.score + '/10. ' + d.notes.join(' ') : 'Domain email ' + dom + ' tidak bisa diperiksa.';
+          ctx += line + '\n\n';
+          lines.push(line);
+          continue;
+        }
+        const u = /^https?:/i.test(it) ? it : 'https://' + it;
+        const sc = await scanTarget(u);
+        if (sc.error) { ctx += it + ': ' + sc.error + '\n\n'; lines.push(it + ': ' + sc.error); continue; }
+        let host = '';
+        try { host = new URL(u).hostname; } catch (e) { host = ''; }
+        const social = PLAT.some(p => host === p[0] || host.endsWith('.' + p[0]));
+        const head = social ? 'Tautan profil sosmed. Yang terukur adalah kriptografi sambungan platform (berlaku untuk semua akunnya), bukan isi akun.\n' : '';
+        ctx += head + sc.text + '\n\n';
+        lines.push(head + sc.summary);
+      }
+      scanText = lines.join('\n\n');
     }
     if ((body.withThread || tool === 'ringkas') && ADDR.test(String(body.peer || ''))) {
       const t = await jget(pairKey(me, body.peer), []);
