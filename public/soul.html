@@ -30,6 +30,11 @@ async function show() {
   let h = '<section><h3>' + esc(m.name) + '</h3>' + buy('soul', 'SoulCrypt Rp200.000') + buy('yi', 'YiCrypt Rp500.000') + '<div id="pay" class="m"></div></section>';
   if (m.paid.soul) h += '<section><h3>Enkripsi lapisan luar</h3><p>Enkripsi di HP-mu, lalu tempel hasilnya ke aplikasi mana pun. Aplikasi lain tidak diubah.</p><input id="k" type="password" placeholder="Kata sandi enkripsi"><textarea id="t" rows="4" placeholder="Teks asli atau SC1…"></textarea><button onclick="enc()">Enkripsi</button><button onclick="dec()">Buka</button></section>';
   if (m.paid.yi) h += '<section><h3>Private blockchain</h3><p>Rantai ' + (m.valid ? 'utuh' : 'RUSAK') + '. Hanya kamu yang bisa melihatnya.</p>' + m.chain.map(b => '<p>#' + b.i + ' · ' + new Date(b.t).toLocaleString('id-ID') + '<br>' + esc(b.data) + '<br>' + b.hash + '</p>').join('') + '</section>';
+  if (m.paid.soul) {
+    const d = m.device;
+    const sel = (id, label, o) => '<select id="' + id + '"><option value="">' + label + '</option>' + o.map(x => '<option value="' + x[0] + '">' + x[1] + '</option>').join('') + '</select>';
+    h += '<section><h3>Analisa perangkat</h3>' + (d ? '<h2>' + d.score + '/10</h2><p>' + esc(d.replace) + '</p><p>' + d.why.map(esc).join('<br>') + '</p><p style="white-space:pre-wrap">' + esc(d.text) + '</p>' : '') + sel('root', 'Di-root atau jailbreak?', [['tidak', 'Tidak'], ['ya', 'Ya'], ['tahu', 'Tidak tahu']]) + sel('apps', 'Aplikasi tak dikenal?', [['tidak', 'Tidak pernah'], ['dihapus', 'Pernah, sudah dihapus'], ['ada', 'Ada, belum dihapus']]) + sel('lock', 'Pakai kunci layar?', [['ya', 'Ya'], ['tidak', 'Tidak']]) + '<input id="months" inputmode="numeric" placeholder="Sudah dipakai berapa bulan?"><button onclick="analyze()">Analisa</button></section>';
+  }
   h += '<section><h3>Profil</h3><input id="nu" placeholder="Username baru"><input id="np" type="password" placeholder="Kata sandi baru"><button onclick="change()">Simpan</button><button onclick="api(\'logout\').then(show)">Keluar</button></section>';
   $('app').innerHTML = h;
 }
@@ -64,7 +69,32 @@ async function dec() {
     $('t').value = new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(16, 28) }, await key(b.slice(0, 16)), b.slice(28)));
   } catch (e) { alert('Kata sandi salah atau teks rusak.'); }
 }
-api('check').finally(show);
+async function sys() {
+  const ua = navigator.userAgent;
+  const ios = ua.match(/OS (\d+)_/);
+  if (/iPhone|iPad/.test(ua) && ios) return { os: 'iOS', ver: ios[1] };
+  if (/Android/.test(ua)) {
+    const h = navigator.userAgentData ? await navigator.userAgentData.getHighEntropyValues(['platformVersion']).catch(() => null) : null;
+    const m = ua.match(/Android (\d+)/);
+    return { os: 'Android', ver: h ? h.platformVersion.split('.')[0] : (m ? m[1] : '') };
+  }
+  return { os: 'Lainnya', ver: '' };
+}
+async function analyze(saved) {
+  const a = saved || { root: $('root').value, apps: $('apps').value, lock: $('lock').value, months: $('months').value };
+  if (!a.root || !a.apps || !a.lock || a.months === '') return alert('Jawab semua pertanyaan.');
+  const r = await api('device', { info: Object.assign({}, a, await sys()) });
+  if (!r.success) return alert(r.error);
+  show();
+}
+let auto = false;
+async function boot() {
+  await api('check');
+  await show();
+  const m = await api('me');
+  if (!auto && m.device) { auto = true; analyze(m.device.info); }
+}
+boot();
 </script>
 </body>
 </html>

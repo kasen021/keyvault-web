@@ -89,7 +89,7 @@ export default async function handler(req, res) {
       await addBlock(id, acc, 'Akun dibuka: ' + ua);
       chain = await jget('soul:chain:' + id);
     }
-    return ok({ name: acc.name, paid: acc.paid, pk: acc.pk, valid: chainOk(chain, acc.pk), chain: chain.slice(-15).reverse() });
+    return ok({ name: acc.name, device: acc.device || null, paid: acc.name === process.env.OWNER_USER ? { soul: true, yi: true } : acc.paid, pk: acc.pk, valid: chainOk(chain, acc.pk), chain: chain.slice(-15).reverse() });
   }
 
   if (q.action === 'change') {
@@ -137,6 +137,46 @@ export default async function handler(req, res) {
       return ok({ paid: true });
     }
     return ok({ paid: false });
+  }
+
+  if (q.action === 'device') {
+    if (!acc.paid.soul && acc.name !== process.env.OWNER_USER) return fail(402, 'SoulCrypt belum dibayar.');
+    const d = q.info || {};
+    const os = String(d.os || '');
+    const ver = parseInt(d.ver, 10) || 0;
+    const months = Math.max(0, parseInt(d.months, 10) || 0);
+    let score = 10;
+    const why = [];
+    const cut = (n, t) => { score -= n; why.push(t); };
+    if (d.root === 'ya') cut(4, 'Perangkat di-root atau jailbreak.');
+    if (d.root === 'tahu') cut(1, 'Status root tidak diketahui.');
+    const old = os === 'Android' ? ver > 0 && ver <= 11 : os === 'iOS' && ver > 0 && ver <= 15;
+    const mid = os === 'Android' ? ver === 12 || ver === 13 : os === 'iOS' && ver === 16;
+    if (old) cut(3, os + ' ' + ver + ' sudah lama.');
+    if (mid) cut(1.5, os + ' ' + ver + ' mulai tertinggal.');
+    if (!ver) cut(1, 'Versi sistem tidak terbaca.');
+    if (d.apps === 'ada') cut(2, 'Ada aplikasi tak dikenal yang belum dihapus.');
+    if (d.apps === 'dihapus') cut(0.5, 'Pernah memasang aplikasi tak dikenal.');
+    if (d.lock === 'tidak') cut(2, 'Tidak memakai kunci layar.');
+    if (months > 48) cut(2, 'Dipakai lebih dari 4 tahun.');
+    else if (months > 30) cut(1, 'Dipakai lebih dari 2,5 tahun.');
+    score = Math.max(1, Math.round(score));
+    const replace = old || months >= 60 ? 'Segera, dalam 0 sampai 3 bulan' : mid || months >= 36 ? 'Dalam 6 sampai 12 bulan' : 'Masih layak 12 sampai 24 bulan';
+    let text = '';
+    const key = process.env.GROQ_API_KEY;
+    if (key) {
+      const hd = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key };
+      const list = await fetch('https://api.groq.com/openai/v1/models', { headers: hd }).then(x => x.json()).catch(() => ({}));
+      const ids = (list.data || []).map(m => m.id);
+      const model = ['openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'llama-3.1-8b-instant'].find(m => ids.includes(m)) || ids.find(i => !/whisper|guard|tts/i.test(i));
+      const ask = 'Jelaskan dalam bahasa Indonesia sederhana, maksimal 5 langkah, hanya dari data ini, tanpa tanda bintang atau pagar. Rating ' + score + '/10. ' + why.join(' ') + ' Perkiraan ganti: ' + replace + '.';
+      const j = await fetch('https://api.groq.com/openai/v1/chat/completions', { method: 'POST', headers: hd, body: JSON.stringify({ model, max_tokens: 900, messages: [{ role: 'user', content: ask }] }) }).then(x => x.json()).catch(() => null);
+      text = (j && j.choices && j.choices[0].message.content) || '';
+    }
+    acc.device = { info: { os, ver, months, root: d.root, apps: d.apps, lock: d.lock }, score, why, replace, text, t: Date.now() };
+    await save();
+    await addBlock(id, acc, 'Analisa perangkat: ' + score + '/10');
+    return ok({ device: acc.device });
   }
 
   return fail(400, 'Aksi tidak dikenal.');
