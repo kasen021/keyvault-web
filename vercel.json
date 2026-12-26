@@ -13,96 +13,12 @@
   ],
   "routes": [
     {
-      "src": "/secure-chat.html",
-      "dest": "/public/secure-chat.html"
-    },
-    {
-      "src": "/zxcvbn.js",
-      "dest": "/public/zxcvbn.js"
-    },
-    {
-      "src": "/api/akun",
-      "dest": "/api/akun.js"
-    },
-    {
-      "src": "/api/konsul",
-      "dest": "/api/konsul.js"
-    },
-    {
-      "src": "/generator.html",
-      "dest": "/public/generator.html"
+      "src": "/api/soul",
+      "dest": "/api/soul.js"
     },
     {
       "src": "/",
-      "dest": "/public/konsultan.html"
-    },
-    {
-      "src": "/api/direct-message",
-      "dest": "/api/direct-message.js"
-    },
-    {
-      "src": "/api/rare-slots",
-      "dest": "/api/rare-slots.js"
-    },
-    {
-      "src": "/api/whisper-group",
-      "dest": "/api/whisper-group.js"
-    },
-    {
-      "src": "/api/creator-ai",
-      "dest": "/api/creator-ai.js"
-    },
-    {
-      "src": "/api/auth",
-      "dest": "/api/auth.js"
-    },
-    {
-      "src": "/api/crypt-the-phone",
-      "dest": "/api/crypt-the-phone.js"
-    },
-    {
-      "src": "/api/hashor",
-      "dest": "/api/hashor.js"
-    },
-    {
-      "src": "/api/inquiry",
-      "dest": "/api/inquiry.js"
-    },
-    {
-      "src": "/whisper",
-      "dest": "/public/whisper.html"
-    },
-    {
-      "src": "/vault3",
-      "dest": "/public/vault3.html"
-    },
-    {
-      "src": "/consultant",
-      "dest": "/public/consultant.html"
-    },
-    {
-      "src": "/secure.html",
-      "dest": "/public/secure.html"
-    },
-    {
-      "src": "/secure.css",
-      "dest": "/public/secure.css"
-    },
-    {
-      "src": "/secure.js",
-      "dest": "/public/secure.js"
-    },
-    {
-      "src": "/app.js",
-      "dest": "/public/app.js"
-    },
-    {
-      "src": "/ciphers.js",
-      "dest": "/public/ciphers.js"
-    },
-    {
-      "src": "/vaultcrypto.js",
-      "dest": "/public/vaultcrypto.js"
+      "dest": "/public/soul.html"
     }
   ]
 }

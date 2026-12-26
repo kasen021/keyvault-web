@@ -1,0 +1,143 @@
+import { createHash, randomBytes, scryptSync, timingSafeEqual, generateKeyPairSync, sign, verify } from 'crypto';
+import { redis, getSession, readToken } from '../lib/config.js';
+
+const PRICE = { soul: 200000, yi: 500000 };
+const jget = async k => { const v = await redis.get(k); return v ? JSON.parse(v) : null; };
+const jset = (k, v) => redis.set(k, JSON.stringify(v));
+const d256 = s => createHash('sha256').update(createHash('sha256').update(s).digest()).digest();
+const pwHash = (p, salt) => scryptSync(p, salt, 64).toString('hex');
+const body4 = b => [b.i, b.t, b.prev, b.data, b.nonce].join('|');
+
+async function addBlock(id, acc, data) {
+  const chain = (await jget('soul:chain:' + id)) || [];
+  const last = chain[chain.length - 1];
+  const b = { i: last ? last.i + 1 : 0, t: Date.now(), prev: last ? last.hash : '0'.repeat(64), data, nonce: 0 };
+  let h = d256(body4(b));
+  while (h[0] !== 0x11) { b.nonce++; h = d256(body4(b)); }
+  b.hash = h.toString('hex');
+  b.sig = sign(null, h, acc.sk).toString('base64');
+  chain.push(b);
+  await jset('soul:chain:' + id, chain.slice(-100));
+}
+
+const chainOk = (chain, pk) => chain.every((b, n) => {
+  const h = d256(body4(b));
+  return h[0] === 0x11 && h.toString('hex') === b.hash && (n === 0 || b.prev === chain[n - 1].hash) && verify(null, h, pk, Buffer.from(b.sig, 'base64'));
+});
+
+async function start(res, id) {
+  const tk = randomBytes(24).toString('hex');
+  await redis.set('sundies:session:' + tk, id, { ex: 86400 });
+  res.setHeader('Set-Cookie', 'sid=' + tk + '; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=86400');
+}
+
+async function rate() {
+  const r = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=idr').then(x => x.json()).catch(() => null);
+  return (r && r.bitcoin && r.bitcoin.idr) || Number(process.env.BTC_IDR) || 0;
+}
+
+export default async function handler(req, res) {
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+  const q = req.body || {};
+  const fail = (c, m) => res.status(c).json({ success: false, error: m });
+  const ok = o => res.status(200).json(Object.assign({ success: true }, o));
+  const name = String(q.name || '').trim().toLowerCase();
+  const pass = String(q.pass || '');
+  const ua = String(req.headers['user-agent'] || '').substring(0, 90);
+
+  if (q.action === 'register' || q.action === 'login') {
+    const rk = 'soul:rl:' + String(req.headers['x-forwarded-for'] || 'x').split(',')[0];
+    const n = await redis.incr(rk);
+    if (n === 1) await redis.expire(rk, 3600);
+    if (n > 20) return fail(429, 'Terlalu banyak percobaan. Coba lagi nanti.');
+  }
+
+  if (q.action === 'register') {
+    if (!/^[a-z0-9_]{4,24}$/.test(name) || pass.length < 10) return fail(400, 'Username 4-24 huruf atau angka, kata sandi minimal 10 karakter.');
+    const id = randomBytes(16).toString('hex');
+    if (!(await redis.set('soul:user:' + name, id, { nx: true }))) return fail(409, 'Username sudah dipakai.');
+    const keys = generateKeyPairSync('ed448', { publicKeyEncoding: { type: 'spki', format: 'pem' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' } });
+    const salt = randomBytes(16).toString('hex');
+    const acc = { name, salt, hash: pwHash(pass, salt), pk: keys.publicKey, sk: keys.privateKey, paid: {} };
+    await jset('soul:acc:' + id, acc);
+    await addBlock(id, acc, 'Akun dibuat');
+    return ok({});
+  }
+
+  if (q.action === 'login') {
+    const id = await redis.get('soul:user:' + name);
+    const acc = id ? await jget('soul:acc:' + id) : null;
+    if (!acc || !timingSafeEqual(Buffer.from(pwHash(pass, acc.salt)), Buffer.from(acc.hash))) return fail(401, 'Username atau kata sandi salah.');
+    await addBlock(id, acc, 'Login: ' + ua);
+    await start(res, id);
+    return ok({});
+  }
+
+  const id = await getSession(req);
+  const acc = id ? await jget('soul:acc:' + id) : null;
+  if (!acc) return fail(401, 'Belum login.');
+  const save = () => jset('soul:acc:' + id, acc);
+
+  if (q.action === 'logout') {
+    await redis.del('sundies:session:' + readToken(req));
+    return ok({});
+  }
+
+  if (q.action === 'me') {
+    let chain = (await jget('soul:chain:' + id)) || [];
+    if (!chain.length || Date.now() - chain[chain.length - 1].t > 1200000) {
+      await addBlock(id, acc, 'Akun dibuka: ' + ua);
+      chain = await jget('soul:chain:' + id);
+    }
+    return ok({ name: acc.name, paid: acc.paid, pk: acc.pk, valid: chainOk(chain, acc.pk), chain: chain.slice(-15).reverse() });
+  }
+
+  if (q.action === 'change') {
+    if (name && name !== acc.name) {
+      if (!/^[a-z0-9_]{4,24}$/.test(name)) return fail(400, 'Username tidak valid.');
+      if (!(await redis.set('soul:user:' + name, id, { nx: true }))) return fail(409, 'Username sudah dipakai.');
+      await redis.del('soul:user:' + acc.name);
+      acc.name = name;
+    }
+    if (pass) {
+      if (pass.length < 10) return fail(400, 'Kata sandi minimal 10 karakter.');
+      acc.hash = pwHash(pass, acc.salt);
+    }
+    await save();
+    await addBlock(id, acc, 'Profil diubah');
+    return ok({});
+  }
+
+  if (q.action === 'buy') {
+    const idr = PRICE[q.pkg];
+    const kurs = await rate();
+    if (!idr || !kurs || !process.env.BTC_MAIN) return fail(500, 'Pembayaran belum siap.');
+    let sat = 0;
+    for (let n = 0; n < 20 && !sat; n++) {
+      const s = Math.ceil(idr / kurs * 1e8) + 1 + Math.floor(Math.random() * 999);
+      if (await redis.set('soul:sat:' + s, id, { nx: true, ex: 259200 })) sat = s;
+    }
+    acc.order = { pkg: q.pkg, sat, ts: Date.now() };
+    await save();
+    return ok({ sat, btc: process.env.BTC_MAIN });
+  }
+
+  if (q.action === 'check') {
+    const o = acc.order;
+    if (!o) return ok({ paid: false });
+    const txs = await fetch('https://blockstream.info/api/address/' + process.env.BTC_MAIN + '/txs').then(x => x.json()).catch(() => []);
+    for (const tx of txs) {
+      if (!tx.status.confirmed || tx.status.block_time * 1000 < o.ts - 600000) continue;
+      const got = tx.vout.filter(v => v.scriptpubkey_address === process.env.BTC_MAIN).reduce((a, v) => a + v.value, 0);
+      if (got !== o.sat || !(await redis.set('soul:tx:' + tx.txid, id, { nx: true }))) continue;
+      acc.paid[o.pkg] = true;
+      delete acc.order;
+      await save();
+      await addBlock(id, acc, 'Pembayaran ' + o.pkg + ' terverifikasi');
+      return ok({ paid: true });
+    }
+    return ok({ paid: false });
+  }
+
+  return fail(400, 'Aksi tidak dikenal.');
+}

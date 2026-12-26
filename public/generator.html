@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>KeyVault Personal Encryption</title>
 <style>
-body{font-family:system-ui;background:#edf5ff;color:#102b49;max-width:650px;margin:30px auto;padding:16px}
+body{font-family:system-ui;background:#edf5ff;color:#102b49;max-width:680px;margin:30px auto;padding:16px}
 main{background:white;border-radius:16px;padding:20px}
-input,textarea,button{box-sizing:border-box;width:100%;padding:12px;margin:7px 0;border:1px solid #ccd8e5;border-radius:9px;font:inherit}
+input,textarea,button,select{box-sizing:border-box;width:100%;padding:12px;margin:7px 0;border:1px solid #ccd8e5;border-radius:9px;font:inherit}
 button{background:#ff9800;font-weight:bold;cursor:pointer}
 textarea{min-height:110px}
 small{color:#53677c}
@@ -21,107 +21,163 @@ small{color:#53677c}
 <label>Nama lengkap / username / email</label>
 <textarea id="data" autocomplete="off"></textarea>
 
+<label>Algoritma enkripsi</label>
+<select id="algorithm">
+<option value="cast256">CAST-256-GCM</option>
+<option value="aes256">AES-256-GCM</option>
+</select>
+
 <label>Kunci rahasia pribadi</label>
 <input id="password" type="password" autocomplete="new-password">
 
 <button id="encrypt">Enkripsi data</button>
 <button id="decrypt">Dekripsi data</button>
 
-<label>Hasil</label>
-<textarea id="output" readonly></textarea>
+<label>Hasil enkripsi / payload untuk dekripsi</label>
+<textarea id="output" spellcheck="false"></textarea>
 <button id="copy">Salin hasil</button>
-<p id="status"></p>
-<small>
-AES-256-GCM · PBKDF2-SHA-256 · SHA-256D.
-Seluruh pemrosesan dilakukan di browser.
-Simpan kunci rahasia secara terpisah.
-</small>
+<p id="status" role="status"></p>
+
+<small>CAST-256-GCM · AES-256-GCM · SHA-256D · PBKDF2-SHA-256 600.000 iterasi. Pemrosesan dilakukan di browser. Simpan kunci rahasia secara terpisah.</small>
 </main>
 
-<script>
+<script type="module">
+import { makeCipher, GCM } from './ciphers.js';
+
 const $ = id => document.getElementById(id);
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
-const hex = b => Array.from(new Uint8Array(b))
- .map(x=>x.toString(16).padStart(2,'0')).join('');
-
-async function sha256(data){
- return crypto.subtle.digest('SHA-256',data);
-}
-
-async function sha256d(data){
- return sha256(await sha256(data));
-}
-
-async function derive(password,salt){
- const material = await crypto.subtle.importKey(
-  'raw',enc.encode(password),'PBKDF2',false,['deriveKey']
- );
- return crypto.subtle.deriveKey({
-  name:'PBKDF2',
-  salt,
-  iterations:600000,
-  hash:'SHA-256'
- },material,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
-}
-
-$('encrypt').onclick = async()=>{
- try{
-  const value=$('data').value;
-  const password=$('password').value;
-  if(!value||password.length<12) throw Error('Isi data dan gunakan kunci minimal 12 karakter.');
-
-  const salt=crypto.getRandomValues(new Uint8Array(16));
-  const iv=crypto.getRandomValues(new Uint8Array(12));
-  const key=await derive(password,salt);
-
-  const ciphertext=await crypto.subtle.encrypt(
-   {name:'AES-GCM',iv,tagLength:128},key,enc.encode(value)
-  );
-
-  const payload={
-   version:1,
-   algorithm:'AES-256-GCM',
-   kdf:'PBKDF2-SHA256-600000',
-   salt:hex(salt),
-   iv:hex(iv),
-   ciphertext:hex(ciphertext)
-  };
-
-  const fingerprint=hex(await sha256d(enc.encode(JSON.stringify(payload))));
-  payload.sha256d=fingerprint;
-
-  $('output').value=JSON.stringify(payload);
-  $('status').textContent='Enkripsi berhasil. Data asli tidak dikirim ke server.';
- }catch(e){$('status').textContent=e.message;}
+const hex = b => Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
+const unhex = s => {
+  if (typeof s !== 'string' || s.length % 2 || !/^[0-9a-f]*$/i.test(s)) {
+    throw Error('Data hexadecimal tidak valid.');
+  }
+  return Uint8Array.from(s.match(/.{2}/g) || [], x => parseInt(x, 16));
 };
 
-$('decrypt').onclick = async()=>{
- try{
-  const p=JSON.parse($('output').value);
-  const password=$('password').value;
-  if(p.version!==1||p.algorithm!=='AES-256-GCM') throw Error('Format tidak dikenal.');
+async function sha256(data) {
+  return new Uint8Array(await crypto.subtle.digest('SHA-256', data));
+}
 
-  const check={...p};
-  delete check.sha256d;
-  const fingerprint=hex(await sha256d(enc.encode(JSON.stringify(check))));
-  if(fingerprint!==p.sha256d) throw Error('Integritas data gagal.');
+async function sha256d(data) {
+  return sha256(await sha256(data));
+}
 
-  const fromHex=s=>Uint8Array.from(s.match(/.{2}/g)||[],x=>parseInt(x,16));
-  const key=await derive(password,fromHex(p.salt));
-
-  const plain=await crypto.subtle.decrypt(
-   {name:'AES-GCM',iv:fromHex(p.iv),tagLength:128},
-   key,fromHex(p.ciphertext)
+async function derive(password, salt) {
+  const material = await crypto.subtle.importKey(
+    'raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']
   );
+  return new Uint8Array(await crypto.subtle.deriveBits({
+    name: 'PBKDF2',
+    salt,
+    iterations: 600000,
+    hash: 'SHA-256'
+  }, material, 256));
+}
 
-  $('data').value=dec.decode(plain);
-  $('status').textContent='Dekripsi dan verifikasi berhasil.';
- }catch(e){$('status').textContent='Gagal: '+e.message;}
+async function encryptBytes(algorithm, key, iv, plaintext) {
+  if (algorithm === 'CAST-256-GCM') {
+    return new GCM(makeCipher('cast256', key)).seal(iv, new Uint8Array(0), plaintext);
+  }
+
+  const aesKey = await crypto.subtle.importKey(
+    'raw', key, {name: 'AES-GCM'}, false, ['encrypt']
+  );
+  return new Uint8Array(await crypto.subtle.encrypt(
+    {name: 'AES-GCM', iv, tagLength: 128}, aesKey, plaintext
+  ));
+}
+
+async function decryptBytes(algorithm, key, iv, ciphertext) {
+  if (algorithm === 'CAST-256-GCM') {
+    return new GCM(makeCipher('cast256', key)).open(iv, new Uint8Array(0), ciphertext);
+  }
+
+  const aesKey = await crypto.subtle.importKey(
+    'raw', key, {name: 'AES-GCM'}, false, ['decrypt']
+  );
+  return new Uint8Array(await crypto.subtle.decrypt(
+    {name: 'AES-GCM', iv, tagLength: 128}, aesKey, ciphertext
+  ));
+}
+
+$('encrypt').onclick = async () => {
+  try {
+    const value = $('data').value;
+    const password = $('password').value;
+    if (!value || password.length < 12) {
+      throw Error('Isi data dan gunakan kunci minimal 12 karakter.');
+    }
+
+    const algorithm = $('algorithm').value === 'cast256'
+      ? 'CAST-256-GCM' : 'AES-256-GCM';
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const key = await derive(password, salt);
+    const ciphertext = await encryptBytes(algorithm, key, iv, enc.encode(value));
+
+    const payload = {
+      version: 2,
+      algorithm,
+      kdf: 'PBKDF2-SHA256-600000',
+      digest: 'SHA-256D',
+      salt: hex(salt),
+      iv: hex(iv),
+      ciphertext: hex(ciphertext)
+    };
+
+    payload.sha256d = hex(await sha256d(enc.encode(JSON.stringify(payload))));
+    $('output').value = JSON.stringify(payload);
+    $('status').textContent = 'Enkripsi berhasil. Data diproses di perangkat.';
+  } catch (e) {
+    $('status').textContent = 'Gagal: ' + e.message;
+  }
 };
 
-$('copy').onclick=()=>navigator.clipboard.writeText($('output').value);
+$('decrypt').onclick = async () => {
+  try {
+    const p = JSON.parse($('output').value);
+    const password = $('password').value;
+
+    if (p.version !== 2 ||
+        !['CAST-256-GCM', 'AES-256-GCM'].includes(p.algorithm) ||
+        p.kdf !== 'PBKDF2-SHA256-600000' ||
+        p.digest !== 'SHA-256D') {
+      throw Error('Format atau algoritma tidak dikenal.');
+    }
+
+    const check = {...p};
+    delete check.sha256d;
+    const fingerprint = hex(await sha256d(enc.encode(JSON.stringify(check))));
+    if (fingerprint !== p.sha256d) throw Error('Verifikasi SHA-256D gagal.');
+
+    const salt = unhex(p.salt);
+    const iv = unhex(p.iv);
+    const ciphertext = unhex(p.ciphertext);
+    if (salt.length !== 16 || iv.length !== 12 || ciphertext.length < 16) {
+      throw Error('Struktur payload tidak valid.');
+    }
+
+    const key = await derive(password, salt);
+    const plaintext = await decryptBytes(p.algorithm, key, iv, ciphertext);
+    $('data').value = dec.decode(plaintext);
+    $('algorithm').value = p.algorithm === 'CAST-256-GCM' ? 'cast256' : 'aes256';
+    $('status').textContent = 'Dekripsi dan verifikasi berhasil.';
+  } catch (e) {
+    $('status').textContent = 'Gagal: ' + e.message;
+  }
+};
+
+$('copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($('output').value);
+    $('status').textContent = 'Hasil berhasil disalin.';
+  } catch {
+    $('output').select();
+    $('status').textContent = 'Pilih dan salin teks hasil secara manual.';
+  }
+};
 </script>
 </body>
 </html>
