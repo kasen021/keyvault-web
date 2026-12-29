@@ -35,8 +35,11 @@ async function show() {
     const sel = (id, label, o) => '<select id="' + id + '"><option value="">' + label + '</option>' + o.map(x => '<option value="' + x[0] + '">' + x[1] + '</option>').join('') + '</select>';
     h += '<section><h3>Analisa perangkat</h3>' + (d ? '<h2>' + d.score + '/10</h2><p>' + esc(d.replace) + '</p><p>' + d.why.map(esc).join('<br>') + '</p><p style="white-space:pre-wrap">' + esc(d.text) + '</p>' : '') + sel('root', 'Di-root atau jailbreak?', [['tidak', 'Tidak'], ['ya', 'Ya'], ['tahu', 'Tidak tahu']]) + sel('apps', 'Aplikasi tak dikenal?', [['tidak', 'Tidak pernah'], ['dihapus', 'Pernah, sudah dihapus'], ['ada', 'Ada, belum dihapus']]) + sel('lock', 'Pakai kunci layar?', [['ya', 'Ya'], ['tidak', 'Tidak']]) + '<input id="months" inputmode="numeric" placeholder="Sudah dipakai berapa bulan?"><button onclick="analyze()">Analisa</button></section>';
   }
+  h += '<section><h3>Brankas aplikasi</h3><p>PIN minimal 8 angka, atau minimal 13 huruf dan angka. Kalau lupa, isinya tidak bisa dibuka siapa pun.</p><input id="vl" placeholder="Nama aplikasi, misalnya Shopee"><input id="vk" type="password" placeholder="PIN atau alfanumerik"><textarea id="vt" rows="4" placeholder="Data rahasia untuk aplikasi itu"></textarea><button onclick="vsave()">Enkripsi dan simpan</button><div id="vlist"></div></section>';
+  if (m.paid.yi) h += '<section><h3>Tanda tangan digital Ed448</h3><textarea id="st" rows="3" placeholder="Teks asli"></textarea><textarea id="sg" rows="3" placeholder="Tanda tangan ED1…"></textarea><button onclick="doSign()">Tandatangani</button><button onclick="doVerify()">Cek keaslian</button></section>';
   h += '<section><h3>Profil</h3><input id="nu" placeholder="Username baru"><input id="np" type="password" placeholder="Kata sandi baru"><button onclick="change()">Simpan</button><button onclick="api(\'logout\').then(show)">Keluar</button></section>';
   $('app').innerHTML = h;
+  loadVault();
 }
 async function auth(a) {
   const o = { name: $('u').value, pass: $('p').value };
@@ -86,6 +89,77 @@ async function analyze(saved) {
   const r = await api('device', { info: Object.assign({}, a, await sys()) });
   if (!r.success) return alert(r.error);
   show();
+}
+let vault = {};
+const b64 = u => btoa(Array.from(u, x => String.fromCharCode(x)).join(''));
+const goodKey = k => /^\d{8,}$/.test(k) || (k.length >= 13 && /[a-z]/i.test(k) && /\d/.test(k));
+async function keys(pass, salt) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveBits']);
+  const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: 600000, hash: 'SHA-256' }, base, 512));
+  return { cfb: await crypto.subtle.importKey('raw', bits.slice(0, 32), 'AES-CBC', false, ['encrypt']), gcm: await crypto.subtle.importKey('raw', bits.slice(32), 'AES-GCM', false, ['encrypt', 'decrypt']) };
+}
+async function cfb(key, iv, data, opening) {
+  const out = new Uint8Array(data.length);
+  let reg = iv;
+  for (let i = 0; i < data.length; i += 16) {
+    const ks = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-CBC', iv: new Uint8Array(16) }, key, reg));
+    const part = data.slice(i, i + 16);
+    part.forEach((b, j) => { out[i + j] = b ^ ks[j]; });
+    reg = new Uint8Array(16);
+    reg.set(opening ? part : out.slice(i, i + 16));
+  }
+  return out;
+}
+async function lock(pass, text) {
+  const s = crypto.getRandomValues(new Uint8Array(16)), a = crypto.getRandomValues(new Uint8Array(16)), b = crypto.getRandomValues(new Uint8Array(12));
+  const k = await keys(pass, s);
+  const inner = await cfb(k.cfb, a, new TextEncoder().encode(text), false);
+  const outer = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: b }, k.gcm, inner));
+  return 'V1.' + b64(new Uint8Array([...s, ...a, ...b, ...outer]));
+}
+async function unlock(pass, blob) {
+  const u = Uint8Array.from(atob(blob.slice(3)), c => c.charCodeAt(0));
+  const k = await keys(pass, u.slice(0, 16));
+  const inner = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u.slice(32, 44) }, k.gcm, u.slice(44)));
+  return new TextDecoder().decode(await cfb(k.cfb, u.slice(16, 32), inner, true));
+}
+function paint() {
+  const names = Object.keys(vault);
+  if ($('vlist')) $('vlist').innerHTML = names.map((n, i) => '<p>' + esc(n) + ' · ' + new Date(vault[n].t).toLocaleString('id-ID') + '</p><button onclick="vopen(' + i + ')">Buka</button><button onclick="vdel(' + i + ')">Hapus</button>').join('');
+}
+async function loadVault() { const r = await api('vault_get'); vault = r.vault || {}; paint(); }
+async function vsave() {
+  const label = $('vl').value.trim(), pass = $('vk').value, text = $('vt').value;
+  if (!label || !text) return alert('Isi nama aplikasi dan datanya.');
+  if (!goodKey(pass)) return alert('PIN minimal 8 angka, atau minimal 13 karakter berisi huruf dan angka.');
+  const r = await api('vault_save', { label, blob: await lock(pass, text) });
+  if (!r.success) return alert(r.error);
+  vault = r.vault;
+  $('vt').value = '';
+  paint();
+}
+async function vopen(i) {
+  const label = Object.keys(vault)[i], pass = $('vk').value;
+  try {
+    const text = await unlock(pass, vault[label].blob);
+    $('vl').value = label;
+    $('vt').value = text;
+    if (Date.now() - vault[label].t > 86400000) {
+      const r = await api('vault_save', { label, blob: await lock(pass, text) });
+      if (r.success) { vault = r.vault; paint(); }
+    }
+  } catch (e) { alert('PIN salah atau data rusak.'); }
+}
+async function vdel(i) {
+  const label = Object.keys(vault)[i];
+  if (!confirm('Hapus ' + label + '?')) return;
+  const r = await api('vault_del', { label });
+  if (r.success) { vault = r.vault; paint(); }
+}
+async function doSign() { const r = await api('sign', { text: $('st').value }); if (!r.success) return alert(r.error); $('sg').value = r.token; }
+async function doVerify() {
+  const r = await api('verify', { text: $('st').value, token: $('sg').value });
+  alert(r.valid ? 'ASLI. ' + (r.mine ? 'Ditandatangani akunmu.' : 'Ditandatangani akun lain, sidik kunci ' + r.pk + '.') : 'PALSU atau teksnya sudah diubah.');
 }
 let auto = false;
 async function boot() {

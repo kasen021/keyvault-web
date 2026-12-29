@@ -179,5 +179,47 @@ export default async function handler(req, res) {
     return ok({ device: acc.device });
   }
 
+  const has = k => !!acc.paid[k] || acc.name === process.env.OWNER_USER;
+  if (q.action.startsWith('vault_')) {
+    const vault = (await jget('soul:vault:' + id)) || {};
+    const label = String(q.label || '').trim().substring(0, 30);
+    if (q.action === 'vault_save') {
+      const blob = String(q.blob || '');
+      if (!label || !/^V1\.[A-Za-z0-9+\/=]+$/.test(blob) || blob.length > 8000) return fail(400, 'Data tidak valid atau terlalu panjang.');
+      if (!(label in vault) && Object.keys(vault).length >= 3 && !has('soul')) return fail(402, 'Lebih dari 3 entri perlu SoulCrypt.');
+      vault[label] = { blob, t: Date.now() };
+      await jset('soul:vault:' + id, vault);
+      await addBlock(id, acc, 'Enkripsi: ' + label);
+    }
+    if (q.action === 'vault_del') {
+      delete vault[label];
+      await jset('soul:vault:' + id, vault);
+      await addBlock(id, acc, 'Hapus: ' + label);
+    }
+    return ok({ vault });
+  }
+
+  if (q.action === 'sign') {
+    if (!has('yi')) return fail(402, 'YiCrypt belum dibayar.');
+    const hash = d256(String(q.text || '').substring(0, 10000));
+    const token = 'ED1.' + sign(null, hash, acc.sk).toString('base64') + '.' + Buffer.from(acc.pk).toString('base64');
+    await addBlock(id, acc, 'Tanda tangan: ' + hash.toString('hex').substring(0, 16));
+    return ok({ token });
+  }
+
+  if (q.action === 'verify') {
+    const p = String(q.token || '').trim().split('.');
+    let valid = false;
+    let mine = false;
+    try {
+      const pk = Buffer.from(p[2], 'base64').toString();
+      valid = p[0] === 'ED1' && verify(null, d256(String(q.text || '').substring(0, 10000)), pk, Buffer.from(p[1], 'base64'));
+      mine = pk === acc.pk;
+    } catch (e) {
+      valid = false;
+    }
+    return ok({ valid, mine, pk: valid ? d256(Buffer.from(p[2], 'base64')).toString('hex').substring(0, 16) : '' });
+  }
+
   return fail(400, 'Aksi tidak dikenal.');
 }
