@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cryptography Consultant</title>
+<style>
+body{margin:0 auto;max-width:600px;padding:16px;font-family:system-ui,sans-serif;background:#0b1220;color:#eef2fa}
+button,textarea{box-sizing:border-box;width:100%;font:inherit;padding:12px;margin:4px 0;border-radius:10px;border:1px solid #2c3a5a;background:#141f35;color:inherit}
+button.p{background:#f7931a;color:#111;font-weight:700;border:0}
+.m{white-space:pre-wrap;word-break:break-word;background:#141f35;border-radius:12px;padding:10px;margin:8px 0}
+.u{background:#27356b;margin-left:12%}
+</style>
+</head>
+<body>
+<h1>Cryptography Consultant</h1>
+<div id="pick">
+<button onclick="start('a')">Email, sosmed, SMS dan telepon spam · Rp200.000</button>
+<button onclick="start('b')">Keamanan HP dan pembayaran · Rp500.000</button>
+<p>Konsultasi dulu, bayar di akhir.</p>
+</div>
+<div id="chat" hidden>
+<div id="log"></div>
+<textarea id="in" rows="3" placeholder="Ceritakan masalahmu. Jangan kirim password, PIN, atau OTP."></textarea>
+<button class="p" onclick="send()">Kirim</button>
+<button onclick="send(true)">Selesai, buat laporan</button>
+<div id="pay" class="m" hidden></div>
+</div>
+<script>
+const $ = i => document.getElementById(i);
+let paket = 'a', hist = [], busy = false;
+const add = (t, c) => { const d = document.createElement('div'); d.className = 'm ' + (c || ''); d.textContent = t; $('log').appendChild(d); d.scrollIntoView(); return d; };
+function start(p) {
+  paket = p;
+  $('pick').hidden = true;
+  $('chat').hidden = false;
+  const hi = p === 'a' ? 'Halo. Apa yang paling mengganggu sekarang: email, akun sosmed, SMS iklan, atau telepon spam?' : 'Halo. Kamu pakai HP merek dan model apa?';
+  hist = [{ role: 'assistant', content: hi }];
+  add(hi);
+}
+async function send(report) {
+  const t = $('in').value.trim();
+  if (busy || (!t && !report)) return;
+  busy = true;
+  if (t) { hist.push({ role: 'user', content: t }); add(t, 'u'); $('in').value = ''; }
+  const wait = add('Menganalisa…');
+  const r = await fetch('/api/tanya', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ paket, history: hist, report: !!report, device: navigator.userAgent }) }).then(x => x.json()).catch(() => ({ error: 'Gagal terhubung.' }));
+  busy = false;
+  wait.textContent = r.text || r.error;
+  if (r.text) hist.push({ role: 'assistant', content: r.text });
+  if (r.pay) {
+    $('pay').hidden = false;
+    $('pay').textContent = 'Biaya konsultasi: Rp' + r.pay.idr.toLocaleString('id-ID') + (r.pay.amount && r.pay.btc ? '\nBitcoin: ' + r.pay.amount + ' BTC ke\n' + r.pay.btc : '') + '\nMau bayar cara lain? Bilang langsung ke konsultanmu.';
+    $('pay').scrollIntoView();
+  }
+}
+</script>
+</body>
+</html>

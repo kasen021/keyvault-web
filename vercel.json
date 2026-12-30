@@ -13,6 +13,14 @@
   ],
   "routes": [
     {
+      "src": "/api/tanya",
+      "dest": "/api/tanya.js"
+    },
+    {
+      "src": "/konsultasi",
+      "dest": "/public/tanya.html"
+    },
+    {
       "src": "/api/soul",
       "dest": "/api/soul.js"
     },
