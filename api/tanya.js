@@ -4,7 +4,7 @@ const PRICE = { a: 200000, b: 500000 };
 const BASE = 'Kamu konsultan keamanan digital di Indonesia. Bahasa Indonesia sehari-hari, singkat, tanpa tanda bintang atau pagar. Tanyakan SATU hal per jawaban, lalu setelah cukup data beri analisa dan langkah berurutan. Hanya periksa akun dan perangkat milik klien sendiri. Jangan minta password, PIN, OTP, atau NIK. Jangan mengarang temuan. Kamu tidak bisa membuka HP atau akun klien, jadi pandu klien melihatnya sendiri. ';
 const PACK = {
   a: BASE + 'Paket Email dan Identitas: cegah email bocor, akun sosmed yang datanya pernah bocor (masih dipakai atau sudah tidak), SMS iklan, telepon spam, dan penyalahgunaan identitas. Untuk akun yang tidak dipakai, sarankan hapus. Jangan menjanjikan spam bisa dihentikan total.',
-  b: BASE + 'Paket Keamanan HP dan Pembayaran: tanyakan merek, model, versi sistem, pembaruan terakhir, root atau jailbreak, kunci layar, aplikasi dari luar toko resmi, dan cara bayar yang dipakai. Jelaskan enkripsi yang umum ada di perangkat itu dengan menyebut bahwa itu pengetahuan umum. Beri rating keamanan 1 sampai 10 dengan alasan, saran cara bayar per situasi, dan apakah HP layak diganti. Apple Pay belum tersedia di Indonesia, jangan sarankan sebagai pilihan di sini.'
+  b: BASE + 'Paket Keamanan HP dan Pembayaran: tanyakan merek, model, versi sistem, pembaruan terakhir, root atau jailbreak, kunci layar, aplikasi dari luar toko resmi, dan cara bayar yang dipakai. Jelaskan enkripsi yang umum ada di perangkat itu dengan menyebut bahwa itu pengetahuan umum. Beri rating keamanan 1 sampai 10 dengan alasan, saran cara bayar per situasi, dan apakah HP layak ditahan atau diganti baru. Apple Pay belum tersedia di Indonesia, jangan sarankan sebagai pilihan di sini.'
 };
 
 async function breaches(email) {
@@ -51,9 +51,9 @@ export default async function handler(req, res) {
   if (out.err) return res.status(502).json({ error: out.err });
   let pay = null;
   if (q.report) {
-    const r = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=idr').then(x => x.json()).catch(() => null);
-    const kurs = (r && r.bitcoin && r.bitcoin.idr) || Number(process.env.BTC_IDR) || 0;
-    pay = { idr: PRICE[pk], btc: process.env.BTC_MAIN || '', amount: kurs ? ((Math.ceil(PRICE[pk] / kurs * 1e8) + Math.floor(Math.random() * 999)) / 1e8).toFixed(8) : '' };
+    const r = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,tether,ethereum&vs_currencies=idr').then(x => x.json()).catch(() => ({}));
+    const coins = [['BTC', 'bitcoin', process.env.BTC_MAIN, 8], ['USDT (TRC20)', 'tether', process.env.USDT_TRC20, 2], ['ETH', 'ethereum', process.env.ETH_ADDR, 6]];
+    pay = { idr: PRICE[pk], coins: coins.filter(c => c[2]).map(c => ({ sym: c[0], addr: c[2], amount: r[c[1]] && r[c[1]].idr ? (PRICE[pk] / r[c[1]].idr).toFixed(c[3]) : '' })) };
   }
   return res.status(200).json({ text: out.text, pay });
 }

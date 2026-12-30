@@ -15,9 +15,9 @@ button.p{background:#f7931a;color:#111;font-weight:700;border:0}
 <body>
 <h1>Cryptography Consultant</h1>
 <div id="pick">
-<button onclick="start('a')">Email, sosmed, SMS dan telepon spam · Rp200.000</button>
-<button onclick="start('b')">Keamanan HP dan pembayaran · Rp500.000</button>
-<p>Konsultasi dulu, bayar di akhir.</p>
+<button onclick="start('a')">Cegah kebocoran data sosmed, spam call, dan pencurian identitas · Rp200.000</button>
+<button onclick="start('b')">Analisa kriptografi HP, rating, cara bayar aman, tahan atau ganti · Rp500.000</button>
+<p>Tanpa daftar. Konsultasi dulu, bayar di akhir dengan Bitcoin atau crypto.</p>
 </div>
 <div id="chat" hidden>
 <div id="log"></div>
@@ -50,7 +50,7 @@ async function send(report) {
   if (r.text) hist.push({ role: 'assistant', content: r.text });
   if (r.pay) {
     $('pay').hidden = false;
-    $('pay').textContent = 'Biaya konsultasi: Rp' + r.pay.idr.toLocaleString('id-ID') + (r.pay.amount && r.pay.btc ? '\nBitcoin: ' + r.pay.amount + ' BTC ke\n' + r.pay.btc : '') + '\nMau bayar cara lain? Bilang langsung ke konsultanmu.';
+    $('pay').textContent = 'Biaya konsultasi: Rp' + r.pay.idr.toLocaleString('id-ID') + r.pay.coins.map(c => '\n\n' + c.sym + (c.amount ? ': ' + c.amount : '') + ' ke\n' + c.addr).join('') + '\n\nSetelah mengirim, kirim buktinya ke konsultanmu.';
     $('pay').scrollIntoView();
   }
 }

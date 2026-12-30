@@ -21,12 +21,8 @@
       "dest": "/public/tanya.html"
     },
     {
-      "src": "/api/soul",
-      "dest": "/api/soul.js"
-    },
-    {
       "src": "/",
-      "dest": "/public/soul.html"
+      "dest": "/public/tanya.html"
     }
   ]
 }
